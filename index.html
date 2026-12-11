@@ -1,0 +1,1616 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>mxg 墨西哥线下数仓 · 表与字段级血缘图谱</title>
+<script src="./tailwindcss.min.js"></script>
+<style>
+:root {
+  color-scheme: light;
+  --background: #f8fafc;
+  --foreground: #0f172a;
+  --card: #ffffff;
+  --card-border: #e2e8f0;
+  --border: #cbd5e1;
+  --content: #f1f5f9;
+  --sidebar: #ffffff;
+  --primary: #2563eb;
+  --primary-foreground: #ffffff;
+  --secondary: #e2e8f0;
+  --secondary-foreground: #1e293b;
+  --muted-foreground: #475569;
+  --placeholder: #94a3b8;
+  --success: #059669;
+  --warning: #d97706;
+  --chart-1: #2563eb;
+  --chart-2: #0d9488;
+  --chart-3: #7c3aed;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --background: #0b1120;
+    --foreground: #e2e8f0;
+    --card: #111827;
+    --card-border: #1f2937;
+    --border: #334155;
+    --content: #1e293b;
+    --sidebar: #0f172a;
+    --primary: #60a5fa;
+    --primary-foreground: #0b1120;
+    --secondary: #1e293b;
+    --secondary-foreground: #e2e8f0;
+    --muted-foreground: #94a3b8;
+    --placeholder: #64748b;
+    --success: #34d399;
+    --warning: #fbbf24;
+    --chart-1: #60a5fa;
+    --chart-2: #2dd4bf;
+    --chart-3: #a78bfa;
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --background: #0b1120;
+  --foreground: #e2e8f0;
+  --card: #111827;
+  --card-border: #1f2937;
+  --border: #334155;
+  --content: #1e293b;
+  --sidebar: #0f172a;
+  --primary: #60a5fa;
+  --primary-foreground: #0b1120;
+  --secondary: #1e293b;
+  --secondary-foreground: #e2e8f0;
+  --muted-foreground: #94a3b8;
+  --placeholder: #64748b;
+  --success: #34d399;
+  --warning: #fbbf24;
+  --chart-1: #60a5fa;
+  --chart-2: #2dd4bf;
+  --chart-3: #a78bfa;
+}
+body {
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+}
+dialog::backdrop { background: rgba(0, 0, 0, 0.48); backdrop-filter: blur(2px); }
+::-webkit-scrollbar { width: 6px; height: 6px; }
+::-webkit-scrollbar-thumb { background: var(--border); border-radius: 999px; }
+</style>
+<script>
+(function(){
+  try {
+    var t = localStorage.getItem('mxg-theme');
+    if (t === 'light' || t === 'dark') document.documentElement.setAttribute('data-theme', t);
+  } catch (e) {}
+})();
+</script>
+</head>
+<body class="bg-[var(--background)] text-[var(--foreground)] antialiased m-0 p-0 text-sm">
+<div class="min-h-screen flex flex-col">
+<!-- Top bar -->
+<header class="sticky top-0 z-30 border-b border-[var(--border)] bg-[var(--card)]/95 backdrop-blur px-4 py-2.5">
+<div class="max-w-[1440px] mx-auto flex flex-wrap items-center justify-between gap-3">
+<div class="flex items-center gap-2.5 min-w-0">
+<span class="px-2 py-0.5 rounded text-xs font-mono font-semibold bg-[var(--primary)] text-[var(--primary-foreground)]">mxg</span>
+<button id="go-overview" type="button" class="text-left font-semibold text-base tracking-tight hover:text-[var(--primary)] transition-colors truncate">
+墨西哥线下贷款 · 字段级血缘图谱
+</button>
+<span class="hidden sm:inline-flex items-center px-2 py-0.5 rounded-full text-xs border border-[var(--card-border)] bg-[var(--content)] text-[var(--muted-foreground)] font-mono">
+dt=2026-12-09
+</span>
+</div>
+<div class="relative flex-1 min-w-[200px] max-w-md">
+<input id="global-search" type="search" autocomplete="off"
+placeholder="全局搜索 202 个字段 / 源表 / 规则 (按 / 聚焦)..."
+class="w-full rounded-lg border border-[var(--border)] bg-[var(--content)] px-3 py-1.5 text-xs text-[var(--foreground)] placeholder:text-[var(--placeholder)] focus:outline-none focus:border-[var(--primary)]" />
+<div id="global-dropdown" hidden
+class="absolute left-0 right-0 mt-1 max-h-80 overflow-y-auto rounded-lg border border-[var(--border)] bg-[var(--card)] shadow-xl z-40 divide-y divide-[var(--card-border)]"></div>
+</div>
+<button id="theme-toggle" type="button" title="切换浅色 / 深色主题"
+class="px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--content)] hover:border-[var(--primary)] text-xs font-medium shrink-0 transition-colors">
+主题
+</button>
+</div>
+</header>
+<!-- Shell -->
+<div class="flex-1 max-w-[1440px] w-full mx-auto flex flex-col lg:flex-row">
+<!-- Sidebar / Mobile Tab Strip -->
+<aside class="lg:w-64 shrink-0 border-b lg:border-b-0 lg:border-r border-[var(--border)] bg-[var(--sidebar)]">
+<nav id="nav" class="flex lg:flex-col gap-1 p-2 lg:p-3 overflow-x-auto whitespace-nowrap lg:sticky lg:top-14"></nav>
+</aside>
+<!-- Main Content -->
+<main id="app" class="flex-1 min-w-0 p-4 sm:p-6 space-y-5"></main>
+</div>
+</div>
+<!-- Single-Field Multi-Hop Lineage Topology Dialog -->
+<dialog id="topo-dialog" class="rounded-xl border border-[var(--border)] bg-[var(--card)] text-[var(--foreground)] p-0 w-[min(1040px,96vw)] max-h-[88vh] shadow-2xl overflow-hidden">
+<div class="flex items-center justify-between gap-3 px-4 py-3 border-b border-[var(--card-border)] bg-[var(--content)]">
+<div class="min-w-0">
+<div class="flex items-center gap-2 flex-wrap">
+<span id="topo-badge" class="px-2 py-0.5 rounded text-xs font-medium bg-[var(--secondary)] text-[var(--secondary-foreground)]">字段拓扑</span>
+<h3 id="topo-title" class="text-base font-semibold truncate"></h3>
+</div>
+<p id="topo-sub" class="text-xs font-mono text-[var(--muted-foreground)] mt-0.5 truncate"></p>
+</div>
+<button id="topo-close" type="button" class="px-3 py-1 rounded-md border border-[var(--border)] bg-[var(--card)] hover:border-[var(--primary)] text-xs font-medium">关闭</button>
+</div>
+<div id="topo-body" class="p-4 overflow-y-auto max-h-[calc(88vh-68px)] space-y-4"></div>
+</dialog>
+<script type="application/json" id="lineage-data">{"S":["dim_col_rem_grade_off_df","dim_trd_bor_rate_manage_off_df","dwd_col_rem_bill_off_df","dwd_log_sys_full_stream_event_off_di","dwd_mkt_tel_phone_list_df","dwd_mkt_telemark_outbound_records_df","dwd_trd_bor_installment_act_off_df","dwd_trd_loan_order_off_df","dwd_trd_pay_installment_transaction_off_df","dwd_trd_pay_trade_bill_moco_off_df","dwd_trd_pre_loan_plan_off_df","dwd_trd_withdraw_order_off_df","dwd_user_register_info_off_df","dws_install_order_meta_mx_full","dws_order_meta_mx_full","ods_off_biz_mex_t_cdc_supplement_order_df","参数"],
+"C":["aadhaar_card_create_time","advance_type","app_id","app_ownership","application_id","apply_submit_time","bank_card_cnt","bank_card_create_time","base_information_create_time","batch_id","batch_name","batch_status","biz_type","bizdate","bor_id","borrow_count","call_result","call_type","case_status","cash_id","cash_time","channel","channel_id","collected_apps_payload","collected_sms_payload","commitment_time","complete_time","completed_time","confirm_amt","contact_create_time","contract_amount","contract_amt","contract_extension_count","contract_id","contract_status","create_time","credit_report_payload","current_overdue_installment_count","current_submission_id","days_past_due","debt_inner_payload","debt_outer_payload","deduct_status","del_flag","delay_count","delay_initial_apply_id","delay_type","dept_id","dept_user_id","device_id","device_payload","disbursed_date","displayname","distribute_time","dt","due_at","due_scheduled_amount","evaluable_installment_count","extension_batch_no","extension_fee_paid_amount","extension_offset_from_events","extension_time","final_repayment_date","finish_time","first_again","first_repaid_at","fund_id","gender","hangup_time","id","in_hand_amount","installment_no","is_mandatory","is_regret","is_review_order","jk_serialno","last_follow_time","last_repaid_at","late_charge_actual","list_id","loan_channel","loan_principal_origin","loan_principal_reduced","loan_principal_repaid_amount","loan_service_fee_reduced","loan_service_fee_repaid_amount","loan_time","lock_status","merchant_id","mobile","model_a_payload","modify_time","monthly_manage_rate","monthly_payment_actual","monthly_payment_origin","observed_installment_count","ocr_back_save_time","ocr_fort_save_time","old_late_charge_actual","old_monthly_payment_actual","order_id","order_source","order_status","origin_delay_type","origin_payment_date","original_principal","original_scheduled_amount","overdue_installment_count","overdue_scheduled_amount","owner_name","payment_actual","payment_date","penalty_repaid_amount","penalty_repaid_from_events","period","periods_duration","phone","phone_number","plan_loan_time","prd_type","principal_repaid_from_events","principal_waived_to_date","product_id","product_mode","product_type","query_status","refuse_type","reg_time","remaining_scheduled_amount","remind_bill_id","remind_grade","remind_grade_code","remind_grade_name","remind_status","repay_status","repay_time","repayment_entry_count","repayment_stage","repayment_type2","reserve_id","reserve_time","result_cipher","risk_iden_ab","risk_iden_low_interest","root_order_key","scheduled_repaid_amount","scheduled_repaid_from_events","serial_number","service_fee_repaid_from_events","service_fee_waived_to_date","settle_date","sn","snapshot_create_time","snapshot_date","snapshot_id","source_flag_sl","source_product_id","source_type","src_chn_team","src_chn_type","state","sub_channel","succamount","terminal_type","total_installments","up_time","update_time","user_compose_create_time","user_face_create_time","user_grade","user_id","user_level","user_name","user_uuid","uuid","version","virtual_order_id"],
+"T":["ARRAY\u003cSTRING>","ARRAY\u003cSTRUCT\u003capp_name:STRING,package_name:STRING>>","BIGINT","DATE","DECIMAL(18,2)","DECIMAL(26,6)","DECIMAL(38,18)","DECIMAL(38,6)","DECIMAL(38,8)","DOUBLE","STRING","STRUCT\u003cinner_open_count:BIGINT,inner_open_balance:DECIMAL(38,6),outer_open_count:BIGINT,outer_open_in_hand_amount:DECIMAL(38,6)>"],
+"G":["产品及费率","催收快照","分期冲抵流水","分期及还款汇总","分期还款计划","商户、渠道及风险","展期历史与费用","征信","放款与履约汇总","根订单及放款","根订单放款","注册与账户","用户注册及画像","申请及预约","结清与逾期风险","观察日与订单标识","观察日共债","观察日营销","资料与终端","进件基本信息","进件提交快照","进件标识与注册","进件状态与审核","预约与贷前方案"],
+"sources":{"参数":["调度参数","param"],"dws_install_order_meta_mx_full":["分期放款表","dws"],"dws_order_meta_mx_full":["根订单放款表","dws"],"dwd_trd_loan_order_off_df":["放款合同及展期链","dwd"],"dwd_trd_bor_installment_act_off_df":["分期还款计划与展期","dwd"],"dwd_trd_pay_installment_transaction_off_df":["分期冲抵还款流水","dwd"],"dwd_trd_pay_trade_bill_moco_off_df":["支付交易账单","dwd"],"dwd_trd_withdraw_order_off_df":["提现进件申请","dwd"],"dwd_trd_pre_loan_plan_off_df":["贷前方案与提交快照","dwd"],"dwd_user_register_info_off_df":["用户注册与认证档案","dwd"],"dwd_col_rem_bill_off_df":["催收分单明细","dwd"],"dwd_log_sys_full_stream_event_off_di":["客户端埋点事件流","dwd"],"dwd_mkt_tel_phone_list_df":["电销营销名单","dwd"],"dwd_mkt_telemark_outbound_records_df":["电销外呼记录","dwd"],"dim_trd_bor_rate_manage_off_df":["产品与费率维表","dim"],"dim_col_rem_grade_off_df":["催收等级维表","dim"],"ods_off_biz_mex_t_cdc_supplement_order_df":["CDC 补充征信任务","ods"]},
+"tables":{"install":{"name":"dws_install_order_meta_mx_full","title":"分期放款表","grain":"每笔根订单 × 每期一行","pk":"root_order_key + installment_no","rows":"29,665","order":1,"layer":"层 1 · 最先执行","note":"按合同链识别根放款并过滤展期历史快照，汇总当前分期计划、正向还款流水及截至观察日的逾期口径。","fields":[
+["snapshot_date","观察日",15,3,0,"取源分区 dt 并按 bizdate 转为 DATE","观察日，由源表快照分区 bizdate 转换",{"7":[54],"16":[13]},"取放款快照 dt，以 yyyymmdd 转 DATE；放款、当前计划、冲抵流水均读取业务日分区。",206,7,"i.snapshot_date"],
+["root_order_key","根订单键",15,10,1,"拼接根借款单号或根合同键","根订单归并键，与分期期号共同标识一条明细",{"7":[46,45,14,33,166,35,100,111,73,43,54]},"同合同按更新时间、创建时间、订单号和借款号倒序留一。排除反悔、删除及空合同。展期类型 2/3 用初始借款号，其他先取初始借款号再取本笔借款号。有效借款号加 bor: 前缀，缺失则用 contract: 加合同号；无法判明根的展期不能跨合同合并。",207,8,"i.root_order_key"],
+["plan_contract_id","当前计划合同号",15,10,0,"源列 contract_id","当前有效还款计划所属合同号",{"7":[33,111,35,14,45,46],"6":[33,114,43,58,91,35,69,54]},"以计划 contract_id 关联归根后的放款合同。当前计划需未删除、展期批次号为 NULL、期号非空。每根每期按合同生效时间降序，同刻优先非根合同，再按合同创建时间、合同号、计划修改时间、创建时间及 ID 倒序取首条。",208,9,"i.plan_contract_id"],
+["installment_id","当前计划记录号",15,10,0,"源列 id","当前有效还款计划记录编号",{"6":[69,91,35,33,114,54],"7":[33,14,46,45]},"同一根订单、同一期号选出的当前有效计划记录的 id。",209,10,"i.installment_id"],
+["installment_no","期号",15,2,0,"源列 period","分期期号",{"6":[114,33,54],"7":[33,14,46,45]},"取当前计划的 period，须非空；同根合同链中同一期号最终保留一行。",210,11,"i.installment_no"],
+["total_installments","总期数",10,2,1,"取根合同期数与计划最大期号较大值","总期数，取根订单总期数与有效计划最大期号的较大值",{"7":[114],"6":[114]},"在 installment_rank = 1 去重后按根订单开窗，取根合同 period 与有效分期计划最大 period 的较大值。",211,12,"i.total_installments"],
+["borrow_type","首复借",10,10,1,"仅展期取原首复借码并翻译","根放款的首借或复借类别，未能确认时为未识别",{"7":[46,103,73,43]},"仅当 delay_type IN ('2','3') 时优先取 origin_delay_type，非展期合同直接取 delay_type；1/2 译为首借、0/3 译为复借，其余为未识别。",212,13,"i.borrow_type"],
+["disbursed_at","根订单放款时间",10,10,1,"按根合同与展期规则选放款时间","根订单原始放款时间",{"7":[111,104,35,33,14,46,45]},"正常根合同取 payment_date，标记为展期的根合同优先 origin_payment_date 再回退 payment_date；仍缺时取同根各合同最早的非空 origin_payment_date。仅保留放款日不晚于观察日的根单。",213,14,"i.disbursed_at"],
+["due_at","本期到期时间",4,10,0,"源列 repay_time（去空白并空串置空）","该期当前应还时间",{"6":[135]},"取当前生效分期计划的应还时间，经 NULLIF(TRIM(repay_time), '') 清洗。",214,15,"i.due_at"],
+["contract_amount","根合同金额",10,6,1,"仅根合同已识别时保留合同额","根订单合同金额，按合同汇总时需先按根订单去重",{"7":[30,33,14,46,45]},"取识别到的根合同 contract_amount；未识别根合同时留空。同根每期重复展示，汇总放款额时每个根键只取一次。",215,16,"i.contract_amount"],
+["in_hand_amount","根放款到手额",10,6,1,"仅根合同已识别时保留到手额","根订单实际到手金额，按合同汇总时需先按根订单去重",{"7":[70,33,14,46,45]},"取识别到的根合同 in_hand_amount；未识别根合同时留空。该金额在各期重复，按根键去重后汇总。",216,17,"i.in_hand_amount"],
+["original_scheduled_amount","当期原始应还月供",4,6,0,"源列 monthly_payment_origin","当前计划的原始当期应还额",{"6":[94,33,114,54],"7":[33,14,46,45]},"取当前有效计划的原始当期应还月供，可按期汇总。",217,18,"i.original_scheduled_amount"],
+["original_principal","当期原始应还本金",4,6,0,"源列 loan_principal_origin","当前计划的原始当期本金",{"6":[81,33,114,54],"7":[33,14,46,45]},"取当前有效计划的原始当期本金。",218,19,"i.original_principal"],
+["principal_waived_to_date","累计减免本金",4,6,0,"源列 loan_principal_reduced","当前计划累计减免本金",{"6":[82,33,114,54],"7":[33,14,46,45]},"取观察日当前有效计划的累计减免本金；跨合同同号期只保留选中计划。",219,20,"i.principal_waived_to_date"],
+["service_fee_waived_to_date","累计减免服务费",4,6,0,"源列 loan_service_fee_reduced","当前计划累计减免服务费",{"6":[84,33,114,54],"7":[33,14,46,45]},"取观察日当前有效计划的累计减免服务费。",220,21,"i.service_fee_waived_to_date"],
+["remaining_scheduled_amount","当期剩余月供",4,6,0,"源列 monthly_payment_actual","当前计划的当期剩余月还款额",{"6":[93,33,114,54],"7":[33,14,46,45]},"取观察日当前有效计划的剩余月供，是计划余额；不按普通还款流水倒算。",221,22,"i.remaining_scheduled_amount"],
+["repayment_entry_count","普通冲抵笔数",2,2,1,"按根单与期号统计有效正向冲抵笔数","根订单该期普通正向冲抵笔数，含成功及部分成功的冲抵",{"8":[33,114,42,1,63,99,93,98,78]},"在 repayment_events 中先过滤 deduct_status IN ('2','5')、advance_type NOT IN ('6','7') 且月供+罚息实还大于 0；无冲抵为 0，存在同流水冲突置 NULL。",222,23,"CASE WHEN r.conflicting_tx = 1 THEN NULL ELSE COALESCE(r.repayment_entry_count, 0) END ..."],
+["first_repaid_at","首次普通冲抵时间",2,10,1,"取普通正向冲抵最小完成时间","根订单该期首次普通冲抵完成时间",{"8":[63,33,114,1,42,99,93,98,78,157,147,54],"7":[33,14,46,45],"6":[33,114,54]},"同根同一期在成功或部分成功的正向普通冲抵中取最早 finish_time，限观察日及以前，排除类型 6、7 和空类型；无普通冲抵为空。",223,24,"CASE WHEN r.conflicting_tx = 0 THEN r.first_repaid_at END AS first_repaid_at"],
+["last_repaid_at","最近普通冲抵时间",2,10,1,"取普通正向冲抵最大完成时间","根订单该期最近一次普通冲抵完成时间",{"8":[63,33,114,1,42,99,93,98,78,157,147,54],"7":[33,14,46,45],"6":[33,114,54]},"同根同一期在成功或部分成功的正向普通冲抵中取最晚 finish_time，限观察日及以前，排除类型 6、7 和空类型；无普通冲抵为空。",224,25,"CASE WHEN r.conflicting_tx = 0 THEN r.last_repaid_at END AS last_repaid_at"],
+["principal_repaid_from_events","普通冲抵实还本金",2,7,1,"汇总普通正向冲抵实还本金（未还为 0）","根订单该期普通冲抵流水中的本金实还汇总",{"8":[83,42,1,63]},"无普通正向还款（含仅展期划扣 advance_type='6'）时填 0；有普通还款但任一流水缺失本金拆分或流水冲突时置 NULL。",227,26,"CASE WHEN r.conflicting_tx = 1 THEN NULL WHEN r.root_order_key IS NULL THEN CAST(0 AS D..."],
+["service_fee_repaid_from_events","普通冲抵实还服务费",2,7,1,"汇总普通正向冲抵实还服务费（未还为 0）","根订单该期普通冲抵流水中的服务费实还汇总",{"8":[85,42,1,63]},"无普通正向还款（含仅展期划扣 advance_type='6'）时填 0；有普通还款但任一流水缺失服务费拆分或流水冲突时置 NULL。",230,27,"CASE WHEN r.conflicting_tx = 1 THEN NULL WHEN r.root_order_key IS NULL THEN CAST(0 AS D..."],
+["scheduled_repaid_from_events","普通月供实还",2,8,1,"累加普通冲抵月还款前后差额","根订单该期普通冲抵流水中的月还款额汇总",{"8":[99,93,33,114,1,42,63,98,78,157,147,54],"7":[33,14,46,45],"6":[33,114,54]},"普通正向冲抵逐笔用变更前剩余月供减变更后剩余月供，差额缺值按 0；同根同一期跨合同汇总。罚息另列，展期划扣、人工划扣不计，无匹配记 0。",231,28,"CASE WHEN r.conflicting_tx = 1 THEN NULL ELSE COALESCE(r.scheduled_repaid_from_events, ..."],
+["penalty_repaid_from_events","普通罚息实还",2,8,1,"累加普通冲抵罚息前后差额","根订单该期普通冲抵流水中的罚息实还汇总",{"8":[98,78,33,114,1,42,63,99,93,157,147,54],"7":[33,14,46,45],"6":[33,114,54]},"普通正向冲抵逐笔用变更前罚息余额减变更后罚息余额，差额缺值按 0；按根单及期号汇总，排除展期划扣、人工划扣，无匹配记 0。",232,29,"CASE WHEN r.conflicting_tx = 1 THEN NULL ELSE COALESCE(r.penalty_repaid_from_events, 0)..."],
+["extension_offset_from_events","展期划扣额",2,8,1,"累加 advance_type='6' 展期冲抵额","根订单该期展期划扣冲抵额，按月还款与罚息差额汇总",{"8":[99,93,98,78,33,114,1,42,63,157,147,54],"7":[33,14,46,45],"6":[33,114,54]},"仅取 advance_type=6 的成功或部分成功冲抵，且月供、罚息两项差额合计为正。按根单和期号汇总变更前后月供余额差及罚息余额差，缺差额按 0；独立于普通实还及另行支付的展期费。",233,30,"CASE WHEN r.conflicting_tx = 1 THEN NULL ELSE COALESCE(r.extension_offset_from_events, ..."],
+["repaid_by_due","到期日及以前的普通月供实还",2,8,1,"统计到期日及以前普通月还款实还","截至观察日且在当前到期日含当日之前的普通月供实还，未识别到期日时为空",{"8":[63,99,93,33,114,1,42,98,78,157,147,54],"7":[33,14,46,45],"6":[33,114,135,54]},"对跨合同的普通正向冲抵，以完成自然日不晚于当前到期日且不晚于观察日为限，含到期当日；汇总月供余额差，排除展期及罚息。到期日未知留空，已知且无合格流水为 0。",234,31,"CASE WHEN i.due_date IS NOT NULL AND COALESCE(r.conflicting_tx, 0) = 0 THEN COALESCE(r...."],
+["repayment_stage","观察日还款阶段",14,10,1,"按结清、到期日与观察日判定阶段","观察日当期还款阶段：未到期、当日到期、逾期未结清、已结清或待还（到期日未知）",{"6":[134,62,135,33,114,54],"7":[54,33,14,46,45]},"结清日不晚于观察日，或缺少结清日但还款状态为 2，均判已结清。其余按当前到期日为未知、早于、等于、晚于观察日分别记待还（到期日未知）、逾期未结清、当日到期、未到期。",238,32,"CASE WHEN i.is_settled = 1 THEN '已结清' WHEN i.due_date IS NULL THEN '待还（到期日未知）' WHEN i.d..."],
+["installment_settled_at","本期结清时间",14,10,1,"仅保留截至观察日的结清时间","截至观察日该期当前计划的结清时间",{"6":[62,54]},"清洗 final_repayment_date 空串后，仅当结清日不晚于 snapshot_date 时保留，避免未来日期穿越。",239,33,"CASE WHEN i.settled_date \u003c= i.snapshot_date THEN i.installment_settled_at END AS instal..."],
+["days_past_due","本期逾期天数",14,2,1,"计算结清日/观察日距到期日天数","按当前应还日计算的逾期天数，结清后以结清日为截止，未结清以观察日为截止",{"6":[135,62,134,33,114,54],"7":[54,33,14,46,45]},"以当前到期日为起点。已知结清日且不晚于观察日，用结清日减到期日；其余用观察日减到期日。负值记 0。到期日缺失或状态已结清但结清日期缺失时返回 NULL。",240,34,"i.days_past_due"],
+["overdue_scheduled_amount","当前在逾月供余额",14,6,1,"逾期未结清取剩余应还，其余为 0","截至观察日的在逾月还款余额",{"6":[93,135,62,134,33,114,54],"7":[54,33,14,46,45]},"已结清记 0；未结清且当前到期日早于观察日，取该期当前剩余月供。未到期和当日到期记 0，未结清且到期日未知留空。已结清的历史逾期不计入该余额。",243,35,"CASE WHEN i.is_settled = 1 THEN 0 WHEN i.due_date IS NULL THEN NULL WHEN i.due_date \u003c i..."]
+]},
+"order":{"name":"dws_order_meta_mx_full","title":"根订单放款表","grain":"每个根放款订单一行","pk":"root_order_key","rows":"14,930","order":2,"layer":"层 2 · 依赖分期放款表（带 FAILIF 守卫）","note":"以根订单为主干，聚合分期表27个履约汇总指标并横向关联提现申请、用户画像、产品费率、展期历史、展期费及最新催收状态。","fields":[
+["snapshot_date","观察日",9,3,0,"由分区参数转 DATE","观察日",{"7":[54],"16":[13]},"将源表 dt 按 yyyymmdd 转为观察日 DATE；同日强制通过 installment_ready 守卫校验分期表。",664,255,"r.snapshot_date"],
+["root_order_key","根订单归并键",9,10,1,"识别初始借款并拼接根键","根订单归并键，每个根订单一行",{"7":[45,14,46,33]},"展期沿用 delay_initial_apply_id，普通订单回退 bor_id，组成 bor:\u003cid> 或 contract:\u003ccontract_id>。",665,256,"r.root_order_key"],
+["bor_id","根借款单号",9,10,0,"取归并后的 root_bor_id","根借款单号",{"7":[45,14,46]},"优先取 delay_initial_apply_id，非展期回退 bor_id。",666,257,"r.root_bor_id AS bor_id"],
+["contract_id","根合同号",9,10,0,"仅根合同匹配时取 contract_id","根合同号",{"7":[33,14,46,111]},"同一 root_order_key 中按根合同优先及生效时间最早选取 root_rank=1 的根合同编号。",667,258,"r.root_contract_id AS contract_id"],
+["borrow_type","首复借类别",9,10,1,"仅展期读原首复借码并翻译","按原始订单区分首借、复借和未识别",{"7":[46,103]},"仅 delay_type IN ('2','3') 优先取 origin_delay_type，其余直接取 delay_type；1/2 为首借、0/3 为复借，否则未识别。",670,259,"CASE WHEN o.borrow_code IN ('1', '2') THEN '首借' WHEN o.borrow_code IN ('0', '3') THEN '..."],
+["borrow_count","借款笔数",9,2,0,"源列 borrow_count","根订单记录的借款笔数",{"7":[15]},"直接取根合同在放款表中的第几次借款计数。",671,260,"o.borrow_count"],
+["disbursed_at","原始放款时间",9,10,1,"按根合同与展期规则选时间","根订单原始放款时间",{"7":[111,104,46]},"根合同为展期子单模型时优先 origin_payment_date，否则取 payment_date，缺失时回退合同链最小 origin_payment_date。",672,261,"r.disbursed_at"],
+["disbursed_date","原始放款日",9,3,1,"放款时间转 DATE 并截断","根订单原始放款日",{"7":[111,104,54]},"由 disbursed_at 转为 DATE，并过滤掉晚于观察日 snapshot_date 的记录。",673,262,"r.disbursed_date"],
+["days_since_disbursed","放款至观察日天数",9,2,1,"DATEDIFF 计算已放款天数","原始放款日至观察日的自然日差",{"7":[111,54]},"按观察日减原始放款日计算自然日差 DATEDIFF(snapshot_date, disbursed_date, 'dd')。",674,263,"DATEDIFF(r.snapshot_date, r.disbursed_date, 'dd') AS days_since_disbursed"],
+["contract_amount","合同金额",9,6,0,"根合同字段去重取值","根订单合同金额",{"7":[30]},"仅在识别到根合同时保留根合同合同额，避免后续分期/展期行重复相加。",675,264,"CAST(r.contract_amount AS DECIMAL(38,18)) AS contract_amount"],
+["in_hand_amount","实际到手金额",9,6,0,"根合同字段去重取值","根订单实际到手金额",{"7":[70]},"仅在识别到根合同时保留根合同实际到手金额。",676,265,"CAST(r.in_hand_amount AS DECIMAL(38,18)) AS in_hand_amount"],
+["root_contract_status","根合同状态",9,10,1,"翻译根合同状态枚举","根合同状态",{"7":[34]},"将 0/1/1-1/2/3-1/3-2/3-3/4/5-1/M-0 映射为中文合同状态。",677,266,"o.contract_status AS root_contract_status"],
+["root_contract_payment_actual","根合同累计已还",9,6,0,"源列 payment_actual","放款表根合同记录的累计已还总额",{"7":[110]},"直接取根合同记录的累计实际已还金额。",678,267,"CAST(o.payment_actual AS DECIMAL(38,18)) AS root_contract_payment_actual"],
+["latest_contract_id","链路最新合同号",9,10,1,"按合同生效时间选最新订单","链路最新订单的合同号",{"7":[33,111,35]},"在同一 root_order_key 的合同链中按 order_effective_at 降序选 latest_rank=1 的合同号。",679,268,"v.contract_id AS latest_contract_id"],
+["latest_contract_status","最新合同状态",9,10,1,"取最新合同并翻译状态枚举","链路最新合同状态",{"7":[34,111,35]},"取 latest_rank=1 最新合同翻译后的中文状态。",680,269,"v.contract_status AS latest_contract_status"],
+["latest_contract_settled_at","最新合同结清时间",9,10,1,"仅保留截至观察日结清时间","截至观察日链路最新合同的结清时间",{"7":[150,54]},"清洗 settle_date 空串并限制 TO_DATE(settled_at) \u003c= snapshot_date，防止未来结清穿越。",681,270,"CASE WHEN TO_DATE(v.settled_at) \u003c= r.snapshot_date THEN v.settled_at END AS latest_cont..."],
+["chain_contract_count","合同链合同数",9,2,1,"按 root_order_key 开窗计数","识别到的根合同及展期子合同数",{"7":[33,14,45]},"统计同一 root_order_key 下截至观察日有效的根合同与展期子合同总笔数。",682,271,"COALESCE(v.chain_contract_count, 0) AS chain_contract_count"],
+["loan_duration_days","借款天数",9,2,0,"源列 periods_duration","放款订单的借款天数",{"7":[115]},"直接取根合同的合同期限天数 periods_duration。",683,272,"o.periods_duration AS loan_duration_days"],
+["merchant_id","放款商户号",5,10,0,"源列 merchant_id","放款商户编号",{"7":[88]},"取根订单登记的放款商户编号。",685,274,"r.merchant_id"],
+["order_channel","放款订单渠道",5,10,0,"源列 channel","放款订单渠道",{"7":[21]},"直接取根合同的 order channel。",686,275,"o.channel AS order_channel"],
+["payout_channel","放款通道",5,10,1,"放款 channel_id 优先，回退提现 loan_channel","放款通道，优先使用放款表通道编号",{"7":[22],"11":[80]},"依次清洗并优先取放款表 o.channel_id，空值回退提现表 a.loan_channel。",687,276,"COALESCE(NULLIF(TRIM(o.channel_id), ''), NULLIF(TRIM(a.loan_channel), '')) AS payout_ch..."],
+["loan_app_package","进件应用包",5,10,0,"源列 src_chn_type","放款订单的进件应用包",{"7":[159]},"直接取根合同记录的马甲包/应用包字段 src_chn_type。",688,277,"o.src_chn_type AS loan_app_package"],
+["loan_app_team","应用归属",5,10,0,"源列 src_chn_team","放款订单的应用归属",{"7":[158]},"直接取根合同记录的归属团队字段 src_chn_team。",689,278,"o.src_chn_team AS loan_app_team"],
+["loan_terminal_type","放款终端类型",5,10,1,"翻译终端枚举 1/2/3","放款终端类型",{"7":[163]},"将 1/2/3 分别译为 Android、iOS、H5，其他非空保留源编码。",693,279,"CASE TRIM(o.terminal_type) WHEN '1' THEN 'Android' WHEN '2' THEN 'iOS' WHEN '3' THEN 'H..."],
+["loan_dept_id","归属部门编号",5,10,0,"源列 dept_id","放款订单归属部门编号",{"7":[47]},"取根合同归属部门编号。",694,280,"o.dept_id AS loan_dept_id"],
+["loan_staff_id","登记员工编号",5,10,0,"源列 dept_user_id","放款订单登记员工编号",{"7":[48]},"取根合同登记的部门员工 ID。",695,281,"o.dept_user_id AS loan_staff_id"],
+["loan_staff_name","登记员工姓名",5,10,0,"源列 user_name","放款订单登记员工昵称",{"7":[172]},"取根合同登记的员工姓名/昵称。",696,282,"o.user_name AS loan_staff_name"],
+["loan_user_grade","放款用户等级",5,10,0,"源列 user_grade","放款订单用户等级",{"7":[169]},"取根合同记录的风控用户等级。",697,283,"o.user_grade AS loan_user_grade"],
+["risk_ab_tag","风控 AB 标识",5,10,0,"源列 risk_iden_ab","放款订单的风控 AB 测试标识",{"7":[142]},"直接取根合同的 AB 测试分组标识。",698,284,"o.risk_iden_ab AS risk_ab_tag"],
+["risk_low_interest_tag","风控低息标识",5,10,0,"源列 risk_iden_low_interest","放款订单的风控低息标识",{"7":[143]},"直接取根合同的低息人群标识。",699,285,"o.risk_iden_low_interest AS risk_low_interest_tag"],
+["is_mandatory","放款方式",5,10,1,"翻译 0/1 为普通/强制放款","放款方式，普通放款或强制放款",{"7":[72]},"将 0 映射为普通放款、1 映射为强制放款，其余保留源编码。",702,286,"CASE TRIM(o.is_mandatory) WHEN '0' THEN '普通放款' WHEN '1' THEN '强制放款' ELSE NULLIF(TRIM(o...."],
+["product_id","放款产品编号",0,10,0,"源列 product_id","原始放款产品编号",{"7":[122]},"取根订单的原始放款产品编号（000001/000002/000003）。",704,288,"r.product_id"],
+["product_name","产品名称",0,10,0,"关联维表取 displayname","产品名称",{"1":[52,122,91],"7":[122]},"按 product_id 关联产品维表取最新版本（product_rank=1）的 displayname。",705,289,"p.displayname AS product_name"],
+["product_category","产品分类",0,10,1,"关联维表并翻译 prd_type","产品分类",{"1":[119,122],"7":[122]},"将 prd_type 0/1/2 译为托管产品、API 产品、自有产品。",709,290,"CASE TRIM(p.prd_type) WHEN '0' THEN '托管产品' WHEN '1' THEN 'API 产品' WHEN '2' THEN '自有产品' ..."],
+["product_type","产品档案类型",0,10,1,"关联维表并翻译 product_type","产品档案类型",{"1":[124,122],"7":[122]},"将 1 译为单期产品（旧）、2 译为多期产品（新）。",712,291,"CASE TRIM(p.product_type) WHEN '1' THEN '单期产品（旧）' WHEN '2' THEN '多期产品（新）' ELSE NULLIF(T..."],
+["product_mode","产品模式",0,10,1,"关联维表并翻译 product_mode","产品模式，标准或自定义",{"1":[123,122],"7":[122]},"将 1 译为标准、2 译为自定义。",715,292,"CASE TRIM(p.product_mode) WHEN '1' THEN '标准' WHEN '2' THEN '自定义' ELSE NULLIF(TRIM(p.pro..."],
+["fund_id","资金方编号",0,10,0,"关联维表取 fund_id","产品配置的资金方编号",{"1":[66,122],"7":[122]},"按产品最新档案取资金方配置编号。",716,293,"p.fund_id"],
+["product_repayment_cycle","还款周期代码",0,10,0,"关联维表取 repayment_type2","产品配置的还款周期代码",{"1":[138,122],"7":[122]},"取产品维表中的还款周期编码。",717,294,"p.repayment_type2 AS product_repayment_cycle"],
+["product_installment_fee_rate","期缴服务费率",0,5,0,"关联维表取 monthly_manage_rate","观察日产品期缴服务费率",{"1":[92,122],"7":[122]},"取产品最新档案中的月管理/期缴服务费率并转为 DECIMAL(26,6)。",718,295,"CAST(p.monthly_manage_rate AS DECIMAL(26,6)) AS product_installment_fee_rate"],
+["application_id","提现进件编号",13,10,1,"bor_id 匹配提现并排序选主单","根订单的进件申请编号即提现单号",{"11":[19,14,86,102,20],"7":[14]},"按 root_bor_id = bor_id 关联提现表（排除晚于观察日记录），优先选放款时间一致及 W1018/W1019 状态的 cash_id。",720,297,"a.cash_id AS application_id"],
+["application_order_no","申请订单编号",13,10,0,"取主提现单 jk_serialno","申请记录的业务订单编号",{"11":[75,14]},"取 application_rank=1 提现记录的业务订单流水号 jk_serialno。",721,298,"a.jk_serialno AS application_order_no"],
+["application_status","进件申请状态",13,10,1,"翻译 order_status 枚举","根订单申请状态",{"11":[102,14]},"将 W1015/W1012/W1017/W1018/W1019/W1013/W1011 映射为中文进件状态。",727,299,"CASE TRIM(a.order_status) WHEN 'W1015' THEN '待进件' WHEN 'W1012' THEN '用户放弃' WHEN 'W1017'..."],
+["application_source","进件发起方式",13,10,1,"翻译 order_source 枚举","根订单申请来源",{"11":[101,14]},"将 1–8 译为预约、手动、定时任务、客户端自动、展期、全自动、全自动银行卡、一键放款。",733,300,"CASE TRIM(a.order_source) WHEN '1' THEN '预约' WHEN '2' THEN '手动' WHEN '3' THEN '定时任务' WH..."],
+["application_created_at","申请创建时间",13,10,0,"取主提现单 cash_time","根订单申请创建时间",{"11":[20,14]},"取 application_rank=1 提现单的申请创建时间 cash_time。",734,301,"a.cash_time AS application_created_at"],
+["application_submitted_at","进件提交时间",13,10,0,"取根合同 apply_submit_time","放款表记录的进件提交时间",{"7":[5]},"直接取放款表根合同记录的进件提交时间 apply_submit_time。",735,302,"o.apply_submit_time AS application_submitted_at"],
+["planned_disbursed_at","计划放款时间",13,10,0,"取主提现单 plan_loan_time","申请记录的计划放款时间",{"11":[118,14]},"取 application_rank=1 提现单的计划放款时间。",736,303,"a.plan_loan_time AS planned_disbursed_at"],
+["application_confirmed_amount","申请确认金额",13,4,0,"取主提现单 confirm_amt","申请确认金额",{"11":[28,14]},"取提现申请确认金额 confirm_amt，转为 DECIMAL(18,2)。",737,304,"CAST(a.confirm_amt AS DECIMAL(18,2)) AS application_confirmed_amount"],
+["application_contract_amount","进件返回合同额",13,4,0,"取主提现单 contract_amt","进件成功后返回的合同金额",{"11":[31,14]},"取提现进件返回合同金额 contract_amt。",738,305,"CAST(a.contract_amt AS DECIMAL(18,2)) AS application_contract_amount"],
+["application_review_status","人审状态",13,10,1,"翻译 is_review_order 枚举","根订单申请的人审状态",{"11":[74,14]},"将 0–5 译为人审订单、非人审订单、人审中、人审通过、人审拒绝、人审关闭。",743,306,"CASE TRIM(CAST(a.is_review_order AS STRING)) WHEN '0' THEN '人审订单' WHEN '1' THEN '非人审订单'..."],
+["risk_request_id","风控流水号",13,10,0,"取主提现单 sn","进件关联的风控调用流水号",{"11":[151,14]},"取提现申请关联的风控调用流水号 sn。",744,307,"a.sn AS risk_request_id"],
+["reservation_id","最近预约单号",13,10,1,"同单按预约时间取较大预约号","进件登记的最近预约单编号，同一时间取预约号较大者",{"11":[139,140,14]},"按 application_rank=1 取最近一次预约的 reserve_id。",745,308,"a.reserve_id AS reservation_id"],
+["reserved_at","最近预约时间",13,10,0,"取主提现单 reserve_time","提现 DWD 登记的最近一次已知预约时间",{"11":[140,14]},"取 application_rank=1 提现单登记的预约时间。",746,309,"a.reserve_time AS reserved_at"],
+["user_id","用户编号",12,10,0,"取主提现单 user_id","根订单申请关联的用户编号",{"11":[170,14]},"取关联提现单上的用户 UUID。",748,311,"a.user_id"],
+["registered_at","注册时间",12,10,0,"按最早注册记录取 reg_time","用户注册时间",{"12":[127,170,2]},"按 user_id 关联注册表最早一条注册档案（user_rank=1）的 reg_time。",749,312,"u.reg_time AS registered_at"],
+["days_registration_to_loan","注册至放款天数",12,2,1,"放款日与注册日自然日差","注册日至原始放款日的自然日差",{"12":[127,170],"7":[111,104]},"当注册日不晚于放款日时，计算 DATEDIFF(disbursed_date, TO_DATE(reg_time), 'dd')。",751,313,"CASE WHEN TO_DATE(u.reg_time) \u003c= r.disbursed_date THEN DATEDIFF(r.disbursed_date, TO_DA..."],
+["registration_platform","注册来源平台",12,10,1,"注册表优先，回退提现单并译 wap 为移动网页","用户注册来源平台，优先使用注册表",{"12":[155,170],"11":[155]},"优先取注册表 source_flag_sl，缺失回退提现表；将 ios/android/wap 译为 iOS/Android/移动网页。",754,314,"CASE LOWER(COALESCE(NULLIF(TRIM(u.source_flag_sl), ''), NULLIF(TRIM(a.source_flag_sl), ..."],
+["registration_channel","注册渠道",12,10,1,"注册表优先，缺失回退提现单","用户注册渠道，优先使用注册表",{"12":[161,170],"11":[161]},"清洗空白后优先取注册表 u.sub_channel，缺失时回退提现单 a.sub_channel。",755,315,"COALESCE(NULLIF(TRIM(u.sub_channel), ''), NULLIF(TRIM(a.sub_channel), '')) AS registrat..."],
+["registration_app_id","注册应用包 ID",12,10,0,"取注册档案 app_id","用户注册应用包编号",{"12":[2,170]},"取 user_rank=1 注册记录的包 ID。",756,316,"u.app_id AS registration_app_id"],
+["registration_app","注册客户端",12,10,0,"取注册档案 app_ownership","用户注册时所属客户端",{"12":[3,170]},"取 user_rank=1 注册记录的用户所属客户端。",757,317,"u.app_ownership AS registration_app"],
+["registered_user_level","注册用户等级",12,10,0,"取注册档案 user_level","观察日用户注册画像的用户等级",{"12":[171,170]},"取观察日 user_rank=1 注册档案的用户等级。",758,318,"u.user_level AS registered_user_level"],
+["user_gender","用户性别",12,10,1,"翻译性别编码 1/8 为男、0 为女","用户画像性别",{"12":[67,170]},"核实 aadhaar_name 与催收账单一致后，将 '1' 和 '8' 统一译为男，'0' 译为女。",761,319,"CASE TRIM(u.gender) WHEN '1' THEN '男' WHEN '8' THEN '男' WHEN '0' THEN '女' ELSE NULLIF(T..."],
+["user_bank_card_count","登记银行卡数",12,2,0,"源列 bank_card_cnt","用户登记银行卡数量",{"12":[6,170]},"直接取注册档案登记的银行卡数量。",762,320,"u.bank_card_cnt AS user_bank_card_count"],
+["total_installments","分期计划总期数",3,2,1,"分期表最大期数，缺失回退根合同","根订单分期计划总期数",{"13":[164],"7":[114]},"优先取 dws_install_order_meta_mx_full.total_installments，无分期时回退根合同 period。",764,322,"COALESCE(it.total_installments, r.root_total_installments) AS total_installments"],
+["observed_installment_count","有效分期期数",3,2,1,"汇总分期明细行数","纳入汇总的有效期次数",{"13":[71]},"统计该根订单在分期放款表中有效观察的期数 COUNT(installment_no)，无匹配置 0。",765,323,"COALESCE(it.observed_installment_count, 0) AS observed_installment_count"],
+["due_installment_count","已到期期数",3,2,1,"统计到期日 \u003c= 观察日期数","已到期期数，含观察日当天",{"13":[55,153]},"汇总 TO_DATE(due_at) \u003c= snapshot_date 的分期数。",766,324,"COALESCE(it.due_installment_count, 0) AS due_installment_count"],
+["evaluable_installment_count","可评估逾期期数",3,2,1,"统计已过到期日且逾期天数非空期数","已过应还日且可判断是否逾期的期数",{"13":[55,39,153]},"统计到期日早于观察日且 days_past_due 非空的期数。",767,325,"COALESCE(it.evaluable_installment_count, 0) AS evaluable_installment_count"],
+["settled_installment_count","已结清期数",3,2,1,"统计 repayment_stage='已结清' 期数","截至观察日已结清期数",{"13":[137]},"汇总分期表中已结清期次数。",768,326,"COALESCE(it.settled_installment_count, 0) AS settled_installment_count"],
+["overdue_installment_count","曾逾期期数",3,2,1,"统计 days_past_due > 0 期数","按当前应还日计算的曾逾期期数",{"13":[39]},"按当前计划统计累计曾经逾期天数大于 0 的期次数。",769,327,"COALESCE(it.overdue_installment_count, 0) AS overdue_installment_count"],
+["current_overdue_installment_count","当前在逾期数",3,2,1,"统计 repayment_stage='逾期未结清' 期数","截至观察日仍逾期的期数",{"13":[137]},"统计截至观察日仍处于逾期未结清状态的期次数。",770,328,"COALESCE(it.current_overdue_installment_count, 0) AS current_overdue_installment_count"],
+["max_days_past_due","最大逾期天数",3,2,1,"取各期 days_past_due 最大值","各期按当前计划计算的最大逾期天数",{"13":[39]},"取该根订单下所有观测期次中最大的逾期天数。",771,329,"it.max_days_past_due"],
+["first_installment_overdue","首期是否曾逾期",3,2,1,"取第 1 期可评估逾期标识","第一期按当前计划是否曾逾期，未过到期日或无法判断时为空",{"13":[71,55,39,153]},"第 1 期到期日早于观察日且 days_past_due 非空时，>0 返回 1 否则 0；否则置 NULL。",772,330,"it.first_installment_overdue"],
+["first_due_at","最早应还时间",3,10,1,"取各期最小 due_at","各期当前计划中最早应还时间",{"13":[55]},"取各期计划中最早的应还时间 MIN(due_at)。",773,331,"it.first_due_at"],
+["last_due_at","最晚应还时间",3,10,1,"取各期最大 due_at","各期当前计划中最晚应还时间",{"13":[55]},"取各期计划中最晚的应还时间 MAX(due_at)。",774,332,"it.last_due_at"],
+["first_unsettled_due_at","最早未结清应还时间",3,10,1,"取未结清期最小 due_at","尚未结清期次中最早的应还时间",{"13":[137,55]},"筛选 repayment_stage \u003c> '已结清' 期次，取最早应还时间。",775,333,"it.first_unsettled_due_at"],
+["scheduled_amount","计划原始应还总额",3,6,1,"各期无缺值时求和","各期当前计划原始应还额合计",{"13":[106,71]},"仅当全部观察期次的 original_scheduled_amount 均非空时 SUM 求和，否则置 NULL。",776,334,"CAST(it.scheduled_amount AS DECIMAL(38,18)) AS scheduled_amount"],
+["scheduled_principal_amount","计划原始本金总额",3,6,1,"各期无缺值时求和","各期当前计划原始本金合计",{"13":[105,71]},"仅当全部期次的 original_principal 均非空时求和。",777,335,"CAST(it.scheduled_principal_amount AS DECIMAL(38,18)) AS scheduled_principal_amount"],
+["due_scheduled_amount","已到期计划应还合计",3,6,1,"已到期各期无缺值时求和","已到期期次的计划应还额合计",{"13":[55,106,71,153]},"各期到期日均已知且已到期期次应还额均非空时求和。",778,336,"CAST(it.due_scheduled_amount AS DECIMAL(38,18)) AS due_scheduled_amount"],
+["remaining_scheduled_amount","未结清月还款余额",3,6,1,"未结清各期剩余额求和","未结清期次的月还款余额合计",{"13":[137,128]},"筛选未结清期次且无空值时累加 remaining_scheduled_amount。",779,337,"CAST(it.remaining_scheduled_amount AS DECIMAL(38,18)) AS remaining_scheduled_amount"],
+["overdue_scheduled_amount","在逾月还款余额",3,6,1,"各期在逾余额无缺值求和","当前在逾期次的月还款余额合计",{"13":[108,71]},"仅当所有期次的 overdue_scheduled_amount 均非空时求和。",780,338,"CAST(it.overdue_scheduled_amount AS DECIMAL(38,18)) AS overdue_scheduled_amount"],
+["principal_waived_amount","累计减免本金合计",3,6,1,"累加分期减免本金","各期当前计划累计减免本金合计",{"13":[121]},"对各期 principal_waived_to_date 求和。",781,339,"CAST(it.principal_waived_amount AS DECIMAL(38,18)) AS principal_waived_amount"],
+["service_fee_waived_amount","累计减免服务费合计",3,6,1,"累加分期减免服务费","各期当前计划累计减免服务费合计",{"13":[149]},"对各期 service_fee_waived_to_date 求和。",782,340,"CAST(it.service_fee_waived_amount AS DECIMAL(38,18)) AS service_fee_waived_amount"],
+["repayment_entry_count","正向还款总笔数",3,2,1,"各期冲抵笔数无缺值求和","各期普通正向冲抵明细计数",{"13":[136,71]},"全部期次无流水冲突时累加各期 repayment_entry_count。",783,341,"it.repayment_entry_count"],
+["first_repaid_at","首次实还完成时间",3,10,1,"取各期最小首次还款时间","最早普通冲抵完成时间",{"13":[65,136,71]},"在各期冲抵计数均完整的前提下取 MIN(first_repaid_at)。",784,342,"it.first_repaid_at"],
+["last_repaid_at","最近实还完成时间",3,10,1,"取各期最大最近还款时间","最近一次普通冲抵完成时间",{"13":[77,136,71]},"在各期冲抵计数均完整的前提下取 MAX(last_repaid_at)。",785,343,"it.last_repaid_at"],
+["scheduled_repaid_amount","月还款实还总额",3,8,1,"各期月供实还无缺值求和","各期普通冲抵流水月还款实还合计",{"13":[146,71]},"对各期普通正向冲抵的月供实还求和（无缺值时）。",786,344,"CAST(it.scheduled_repaid_amount AS DECIMAL(38,8)) AS scheduled_repaid_amount"],
+["penalty_repaid_amount","罚息实还总额",3,8,1,"各期罚息实还无缺值求和","各期普通冲抵流水罚息实还合计",{"13":[113,71]},"对各期普通正向冲抵的罚息实还求和（无缺值时）。",787,345,"CAST(it.penalty_repaid_amount AS DECIMAL(38,8)) AS penalty_repaid_amount"],
+["principal_repaid_amount","本金实还总额",3,7,1,"未还为 0；有还款缺拆分置空","各期普通冲抵流水本金实还合计",{"13":[120,136,71]},"所有期均无普通还款时返回 0；所有有还款期均有本金拆分时求和；任一期缺失拆分则整单置 NULL。",788,346,"CAST(it.principal_repaid_amount AS DECIMAL(38,6)) AS principal_repaid_amount"],
+["service_fee_repaid_amount","服务费实还总额",3,7,1,"未还为 0；有还款缺拆分置空","各期普通冲抵流水服务费实还合计",{"13":[148,136,71]},"所有期均无普通还款时返回 0；所有有还款期均有服务费拆分时求和；任一期缺失拆分则整单置 NULL。",789,347,"CAST(it.service_fee_repaid_amount AS DECIMAL(38,6)) AS service_fee_repaid_amount"],
+["contract_extension_count","根单展期次数",6,2,1,"取最大 delay_count 与子合同数较大值","根订单展期次数，取合同链最大展期次数与非根合同数中的较大值",{"7":[44,46,14,45]},"比较合同链最大 delay_count 与非根合同数量，取两者较大值。",791,349,"r.root_extension_count AS contract_extension_count"],
+["extended_installment_count","成功展期去重期数",6,2,1,"统计成功展期批次的期数","出现过成功展期记录的去重期数",{"6":[114,58,11,61,33],"7":[33]},"从还款计划表筛选截至观察日 batch_status='SUCCESS' 且有展期批次号的记录，按 period 去重计数。",792,350,"COALESCE(x.extended_installment_count, 0) AS extended_installment_count"],
+["late_extension_installment_count","逾期后展期期数",6,2,1,"展期时间晚于原到期日计入","至少一次在展期前应还日之后展期的去重期数",{"6":[114,61,135,58,11],"7":[33]},"统计至少一次出现 TO_DATE(extension_time) > TO_DATE(repay_time) 的去重期数。",793,351,"COALESCE(x.late_extension_installment_count, 0) AS late_extension_installment_count"],
+["first_extended_at","最早展期处理时间",6,10,1,"取成功展期最小 extension_time","计划历史记录的最早展期处理时间",{"6":[61,58,11],"7":[33]},"取合同链上成功展期计划记录的最早 extension_time。",794,352,"x.first_extended_at"],
+["last_extended_at","最近展期处理时间",6,10,1,"取成功展期最大 extension_time","计划历史记录的最近展期处理时间",{"6":[61,58,11],"7":[33]},"取合同链上成功展期计划记录的最近 extension_time。",795,353,"x.last_extended_at"],
+["extension_fee_payment_count","展期费成功交易数",6,2,1,"交易表去重并筛选 biz_type=22,state=1","支付交易表中的成功展期费交易数",{"9":[69,33,12,160,26],"7":[33]},"按交易 id 取最新且截至观察日、biz_type='22'、state='1' 的展期费成功交易计数。",796,354,"COALESCE(f.extension_fee_payment_count, 0) AS extension_fee_payment_count"],
+["extension_fee_paid_amount","展期费成功金额合计",6,6,1,"无交易填 0；全非空时求和","支付交易表展期费成功金额合计",{"9":[162,12,160,26],"7":[33]},"无展期费交易返回 0；存在交易且每笔 succamount 非空时求和，缺金额则置 NULL。",797,355,"CAST(CASE WHEN f.root_order_key IS NULL THEN 0 ELSE f.extension_fee_paid_amount END AS ..."],
+["last_extension_fee_paid_at","最近展期费完成时间",6,10,1,"取成功展期费最大完成时间","最近一次成功展期费交易完成时间",{"9":[26,12,160],"7":[33]},"取有效成功展期费交易的最大 complete_time。",798,356,"f.last_extension_fee_paid_at"],
+["extension_offset_amount","展期划扣冲抵总额",6,8,1,"汇总分期表展期冲抵额","各期展期划扣冲抵额合计",{"13":[60,71]},"仅当所有期次的 extension_offset_from_events 均非空时求和。",799,357,"CAST(it.extension_offset_amount AS DECIMAL(38,8)) AS extension_offset_amount"],
+["collection_bill_id","最近催收单号",1,10,1,"合同链按修改/跟进时间选最新催收单","根合同链的最近催收记录编号",{"2":[129,33,91,76],"7":[33]},"按合同链关联催收账单，取 modify_time/last_follow_time 最新的 collection_rank=1 的 remind_bill_id。",801,359,"c.remind_bill_id AS collection_bill_id"],
+["collection_owner","最近催收员",1,10,1,"取最新催收单 owner_name","最近催收记录的催收员",{"2":[109,33,91,76],"7":[33]},"取 collection_rank=1 催收记录的跟进催员姓名。",802,360,"c.owner_name AS collection_owner"],
+["collection_dept_id","催收员部门编号",1,2,1,"取最新催收单 dept_id","最近催收记录的部门编号",{"2":[47,33,91,76],"7":[33]},"取 collection_rank=1 催收记录的部门 ID。",803,361,"c.dept_id AS collection_dept_id"],
+["collection_grade","催收等级代码",1,10,1,"取最新催收单 remind_grade","最近催收记录的催收等级代码",{"2":[130,33,91,76],"7":[33]},"取 collection_rank=1 催收记录的账龄/等级代码。",804,362,"c.remind_grade AS collection_grade"],
+["collection_grade_name","催收等级名称",1,10,1,"关联等级维表取最新名称","催收等级名称",{"0":[132,131,91],"2":[130]},"以最新催收单的 remind_grade 关联维表最新记录（grade_rank=1）取名称。",805,363,"g.remind_grade_name AS collection_grade_name"],
+["collection_status","催收状态",1,10,1,"取最新催收单并翻译 remind_status","最近催收记录的催收状态",{"2":[133,33,91],"7":[33]},"将 0/1/2/6 分别译为未催收、催收中、催收成功、催收待审批。",809,364,"CASE TRIM(c.remind_status) WHEN '0' THEN '未催收' WHEN '1' THEN '催收中' WHEN '2' THEN '催收成功'..."],
+["collection_case_status","催收案件状态",1,10,1,"取最新催收单 case_status","最近催收记录的案件状态代码",{"2":[18,33,91],"7":[33]},"取 collection_rank=1 催收记录的案件状态代码。",810,365,"c.case_status AS collection_case_status"],
+["collection_last_follow_at","最近跟进时间",1,10,1,"取最新催收单 last_follow_time","最近催收记录中记录的最后跟进时间",{"2":[76,33,91],"7":[33]},"取 collection_rank=1 催收记录的最后跟进时间。",811,366,"c.last_follow_time AS collection_last_follow_at"],
+["collection_promise_at","承诺还款时间",1,10,1,"取最新催收单 commitment_time","最近催收记录中的承诺还款时间",{"2":[25,33,91],"7":[33]},"取 collection_rank=1 催收记录的客户承诺还款时间。",812,367,"c.commitment_time AS collection_promise_at"]
+]},
+"verify_dim":{"name":"dws_risk_verify_dim_meta_mx_full","title":"进件信息表","grain":"每笔提现进件一行","pk":"application_id","rows":"15,611","order":3,"layer":"独立并行 · 直接读 DWD/ODS","note":"刻画提现申请时刻的客户资料完整度、进件前端上设备平台、精准/兜底匹配的 CDC 征信报告、随单贷前共债与 App/短信/设备快照。","fields":[
+["snapshot_date","业务观察日",21,3,1,"用调度参数 bizdate 转 DATE","全量数据的业务观察日",{"16":[13]},"将八位业务日 bizdate 按 yyyyMMdd 解析为 DATE。",1094,834,"CAST(TO_DATE('${bizdate}','yyyymmdd') AS DATE) AS snapshot_date"],
+["application_id","提现进件号",21,10,0,"源列 cash_id","提现进件号，对应 cash_id，每笔一行",{"11":[19,54]},"取业务日分区，去掉 cash_id 首尾空白并排除空号，按进件号归并至每笔提现进件一行。",1095,835,"a.application_id"],
+["applied_at","进件提交时间",21,10,1,"取 cash_time（版本冲突置空）","提现进件提交时刻，DWD 业务时钟",{"11":[19,170,20,176,54]},"取提现 DWD 的 cash_time，沿用该表业务时钟。同一进件号按用户号、提现提交时间、虚拟单号去空白并去重，完整组合唯一时取值，有冲突则为空。",1096,836,"a.applied_at"],
+["user_id","进件用户号",21,10,1,"取 user_id（版本冲突置空）","进件登记的用户 UUID",{"11":[19,170,20,176,54]},"取提现登记的 user_id。同一进件号按用户号、提现提交时间、虚拟单号去空白并去重，完整组合唯一时取值，有冲突则为空。",1097,837,"a.user_id"],
+["app_ownership","进件客户端",21,10,1,"按进件前唯一注册客户端匹配","进件时可唯一归属的注册客户端",{"11":[19,170,20,176,54],"12":[170,3,127,54]},"按用户和客户端取最早注册时间，仅在进件前（含进件时刻）已注册且客户端唯一时关联。有多个候选客户端或没有匹配时为空。",1098,838,"a.app_ownership"],
+["virtual_order_id","随单虚拟订单号",21,10,1,"取 virtual_order_id（版本冲突置空）","随单贷前方案的虚拟订单号，与用户号共同关联提交快照",{"11":[19,170,20,176,54]},"取提现登记的 virtual_order_id。同一进件号按用户号、提现提交时间、虚拟单号去空白并去重，完整组合唯一时取值，有冲突则为空。",1099,839,"a.virtual_order_id"],
+["registration_age_days","注册至进件天数",21,2,1,"计算注册日至进件日自然日差","注册日至进件日的自然日差",{"11":[19,170,20,176,54],"12":[170,3,127,54]},"按用户和客户端取最早注册时间，仅在进件前（含进件时刻）已注册且客户端唯一时关联。用进件日期减最早注册日期，按自然日计，同日为 0。",1100,840,"DATEDIFF(TO_DATE(a.applied_at), TO_DATE(r.registered_at), 'dd') AS registration_age_days"],
+["submitted_material_count","已提交资料类别数",18,2,1,"按基本/卡/证/脸/联系人 5 类提交时间计数","进件时有提交记录的资料类别数，按基本资料、银行卡、身份证件、人脸、联系人五类各计一次；身份不明为空，0表示没有观测到提交记录",{"11":[19,170,20,176,54],"12":[170,3,127,54,8,7,0,167,97,96,168,29]},"按用户和客户端取最早注册时间，仅在进件前（含进件时刻）已注册且客户端唯一时关联。每类取最早非空提交时间，不晚于进件才计 1。基本资料、银行卡、身份证件、人脸、联系人共五类。身份证件在证件、组合身份、OCR 正面或反面任一项满足时只计一次。无法关联注册资料时为空。",1108,841,"CASE WHEN r.registered_at IS NOT NULL THEN CASE WHEN r.base_info_at \u003c= a.applied_at THE..."],
+["observed_device_count","已上报设备数",18,2,1,"统计进件前同用户同客户端上报去重设备数","进件前同一用户和客户端上报过的不同设备数量",{"11":[19,170,20,176,54],"12":[170,3,127,54],"3":[69,174,3,35,54,49,155]},"按进件用户和唯一注册客户端关联日志；以事件 ID 取最早分区的首条记录，事件时间不晚于进件，日志分区不晚于进件日且不晚于观察日。去除设备号首尾空白后按非空设备号去重计数，已知客户端无设备记录为 0，客户端不明为空。",1109,842,"CASE WHEN a.app_ownership IS NOT NULL THEN COALESCE(e.known_devices,0) END AS observed_..."],
+["last_client_platform","最近上报终端平台",18,10,1,"选进件前最近上报事件并翻译平台（wap→移动网页）","进件前该用户在本客户端最近一次上报的终端平台",{"11":[19,170,20,54],"12":[170,3,127,54],"3":[69,174,3,155,35,54]},"取进件前同一用户与客户端最近一次埋点事件 source_flag_sl，将 ios/android/wap 分别译为 iOS、Android、移动网页。",1110,843,"CASE LOWER(e.last_platform) WHEN 'ios' THEN 'iOS' WHEN 'android' THEN 'Android' WHEN 'w..."],
+["cdc_task_id","最近可确认的 CDC 任务号",7,10,1,"优先取随单贷前方案 recordId 精准关联，缺失时按用户+客户端直连（无时间截断）","可确认成功的CDC报告任务号（优先取随单贷前方案 recordId 精准关联，缺失时按用户与客户端关联同分区征信源表 id，不做时间截断）；无可确认报告时为空",{"10":[176,174,36,54],"15":[69,173,3,125,141,175,35,27,166,54]},"首先按 CDC 最新有效版本校验同任务报告完整性（SUCCESS 且 result_cipher 非空，无版本冲突）；优先从随单贷前方案 credit_report_payload 提取 recordId 精准关联 CDC 任务 id（匹配 1,425 笔），无有效 recordId 时按 (user_id, app_ownership) 直接关联同分区有效报告且不做时间截断（兜底 2,568 笔），总覆盖 3,993 笔。",1111,844,"COALESCE(cp.task_id, cu.task_id) AS cdc_task_id"],
+["snapshot_only_plan_debt","观察日随单共债汇总",16,11,1,"解析随单内外债数组构造汇总 STRUCT","观察日随单回看的内部在贷笔数及本金余额、外部在贷笔数及到手额，历史产生时刻未知；可经虚拟单追溯",{"11":[19,170,20,176,54],"10":[176,174,54,40,41]},"以当日提现和方案快照按虚拟单号、用户号匹配，并要求虚拟单唯一归属一笔进件。观察日回看，同笔进件的 A/C 载荷组合须唯一，采用根路径 $ 的有效对象数组。内部取 $[*].contractStatus 为 1 或 2 的笔数及逐笔 max(inHandAmount − loanPrincipalRepaidAmount, 0) 之和；外部取 $[*].is_repay 为 0 的笔数及这些明细的 in_hand_amt 之和。有效空数组对应 0，缺失载荷、必需状态或金额时相应指标为空。该汇总未按提交时刻筛选。",1116,845,"CASE WHEN p.inner_debt_count IS NOT NULL OR p.outer_debt_count IS NOT NULL THEN NAMED_S..."],
+["installed_apps","已安装应用",20,1,1,"解析快照并过滤有效应用名/包名","进件提交快照中的安装应用，保留应用名、包名；源空数组返回空数组，缺失或不可解析为空",{"11":[19,170,20,176,54],"10":[176,174,54,154,38,152,23]},"以当日提现和方案快照按虚拟单号、用户号匹配，并要求虚拟单唯一归属一笔进件。快照号须等于当前提交号，按进件时间加 13 小时对齐方案源时钟，取不晚于进件截止的最近提交。同一时刻须唯一提交，重复行的该项内容须非空且一致。取 $.rawJson，解析数组元素的 app_name 和 package_name，至少一项非空才保留。明确空数组保留 []，缺失、无效或全部元素不可用时为空。",1118,846,"CASE WHEN SIZE(s.apps) > 0 OR s.apps_json RLIKE '^\\\\s*\\\\[\\\\s*\\\\]\\\\s*$' THEN s.apps END ..."],
+["sms_contents","短信正文列表",20,0,1,"提取快照非空短信正文数组","进件提交快照中的短信正文列表，保留原顺序；源空数组返回空数组，缺失或不可解析为空",{"11":[19,170,20,176,54],"10":[176,174,54,154,38,152,24]},"以当日提现和方案快照按虚拟单号、用户号匹配，并要求虚拟单唯一归属一笔进件。快照号须等于当前提交号，按进件时间加 13 小时对齐方案源时钟，取不晚于进件截止的最近提交。同一时刻须唯一提交，重复行的该项内容须非空且一致。取 $.rawJson 中的数组，逐项提取 $[*].content，按原顺序保留非空白正文。明确空数组保留 []，缺失、无效或全部正文不可用时为空。",1120,847,"CASE WHEN SIZE(s.messages) > 0 OR s.sms_json RLIKE '^\\\\s*\\\\[\\\\s*\\\\]\\\\s*$' THEN s.messag..."],
+["device_data","设备详情",20,10,1,"校验并保留非空设备详情 JSON 对象","进件提交快照中的设备详情，取 device_payload.device 的非空 JSON 对象",{"11":[19,170,20,176,54],"10":[176,174,54,154,38,152,50]},"以当日提现和方案快照按虚拟单号、用户号匹配，并要求虚拟单唯一归属一笔进件。快照号须等于当前提交号，按进件时间加 13 小时对齐方案源时钟，取不晚于进件截止的最近提交。同一时刻须唯一提交，重复行的该项内容须非空且一致。仅提取 $.device，必须是成员数大于零的有效 JSON 对象，缺失或不合要求时为空。",1121,848,"s.device_data"],
+["internal_debt_details","内部共债 A 明细",20,10,1,"按 +13h 源时钟还原最近提交的内部共债 JSON","进件提交快照中的内部共债 A 明细，保留原始 JSON 数组",{"11":[19,170,20,176,54],"10":[176,174,54,154,38,152,40]},"以当日提现和方案快照按虚拟单号、用户号匹配，并要求虚拟单唯一归属一笔进件。快照号须等于当前提交号，按进件时间加 13 小时对齐方案源时钟，取不晚于进件截止的最近提交。同一时刻须唯一提交，重复行的该项内容须非空且一致。从 debt_inner_payload 根路径 $ 读取完整原始 JSON 数组，元素须全部为非空对象；保留空数组及原字段，去掉首尾空白，缺失或校验失败时为空。",1122,849,"s.internal_debt_details"],
+["external_debt_details","外部共债 C 明细",20,10,1,"按 +13h 源时钟还原最近提交的外部共债 JSON","进件提交快照中的外部共债 C 明细，保留原始 JSON 数组",{"11":[19,170,20,176,54],"10":[176,174,54,154,38,152,41]},"以当日提现和方案快照按虚拟单号、用户号匹配，并要求虚拟单唯一归属一笔进件。快照号须等于当前提交号，按进件时间加 13 小时对齐方案源时钟，取不晚于进件截止的最近提交。同一时刻须唯一提交，重复行的该项内容须非空且一致。从 debt_outer_payload 根路径 $ 读取完整原始 JSON 数组，元素须全部为非空对象；保留空数组及原字段，去掉首尾空白，缺失或校验失败时为空。",1123,850,"s.external_debt_details"]
+]},
+"verify_event":{"name":"dws_risk_verify_meta_mx_full","title":"进件事件表","grain":"每笔提现进件一行","pk":"application_id","rows":"15,611","order":4,"layer":"层 3 · 依赖根订单放款表（带 FAILIF 守卫）","note":"合并提现申请、预约登记、随单贷前方案及根订单放款表现；其中 15 个 root_* 放款汇总字段与表 2 完全一致。","fields":[
+["snapshot_date","观察日",19,3,1,"调度参数 bizdate 转 DATE","业务观察日",{"16":[13]},"将八位业务日 bizdate 按 yyyymmdd 转为 DATE，作为本次全量表的观察日。",1323,1139,"a.snapshot_date"],
+["application_id","进件号",19,10,0,"源列 cash_id（FAILIF 防冲突）","进件主键，对应 cash_id",{"11":[19,54]},"取观察日提现快照，去除 cash_id 两端空白。所取业务列完全相同的重复记录合并。单号缺失或同一单号有多组不同业务字段时，装载报错。",1324,1140,"a.application_id"],
+["application_created_at","进件时间",19,10,0,"源列 cash_time","提现申请创建时间",{"11":[20,19,54]},"直接取观察日提现记录的 cash_time，保留提现 DWD 的业务时钟。",1325,1141,"a.application_created_at"],
+["user_id","用户号",19,10,0,"源列 user_id（去空白）","申请人的 BIZ 用户 UUID",{"11":[170,19,54]},"取提现申请登记的用户 UUID，去除两端空白，空串转为 NULL。",1326,1142,"a.user_id"],
+["app_ownership","所属客户端",19,10,1,"按进件前唯一注册客户端匹配","可通过注册记录唯一确认的用户所属客户端",{"11":[19,170,20,54],"12":[170,3,127,54]},"同日注册快照按用户与客户端取最早注册时间，再按用户关联进件。仅当进件时已注册的客户端恰有一个时返回该客户端，无记录或多个候选时留空。",1327,1143,"a.app_ownership"],
+["product_id","申请产品编号",19,10,1,"优先取贷前方案 source_product_id，缺失回退提现表 product_id","申请产品编号，优先取贷前方案标准产品编号 source_product_id，缺失时回退提现表 product_id",{"10":[156,176,174,151,54],"11":[122,176,151,54]},"优先关联唯一匹配进件的贷前方案表 source_product_id（归一化为 000001/000002/000003 三类标准产品号），方案缺失时回退提现表 product_id，与根订单表产品号 100% 对齐。",1328,1144,"a.product_id"],
+["borrow_type","进件首复借",19,10,1,"按 first_again 区分首复借","首借或复借，展期沿用原首复借类别",{"11":[64,19,54]},"按提现进件分类。1、2 为首借，0、3 为复借，展期继承原首复借类别，其余含空值记为“未识别”。",1329,1145,"a.borrow_type"],
+["is_extension_application","是否展期进件",19,2,1,"按 first_again 判定是否展期","展期申请为1，普通首复借申请为0，未知为空",{"11":[64,19,54]},"首借展期 2、复借展期 3 记 1，普通首借 1、普通复借 0 记 0，其他值留空。",1330,1146,"a.is_extension_application"],
+["application_source","进件发起方式",19,10,1,"TRIM 并翻译 order_source 枚举","进件发起方式",{"11":[101,19,54]},"按来源映射 1 预约、2 手动、3 定时任务、4 客户端自动、5 展期、6 全自动、7 全自动银行卡、8 一键放款。其他值沿用源编码。",1331,1147,"a.application_source"],
+["application_status","进件状态",22,10,1,"TRIM 并翻译 order_status 枚举","观察日申请状态中文含义，观察日已知的后续业务结果",{"11":[102,19,54]},"观察日状态。W1015 待进件、W1012 用户放弃、W1017 进件完成、W1018 放款完成、W1019 结清、W1013 欺诈拒绝、W1011 信审拒绝，其他值沿用源编码。",1332,1148,"a.application_status"],
+["review_status","人工审核状态",22,10,1,"翻译 is_review_order 人审状态","人工审核状态，观察日已知的后续业务结果",{"11":[74,19,54]},"按观察日快照将 0–5 依次译为人审订单、非人审订单、人审中、人审通过、人审拒绝、人审关闭。其他编码转为字符串。审核结果可能产生于进件提交之后。",1333,1149,"a.review_status"],
+["refusal_reason","拒绝或取消原因",22,10,1,"TRIM 并翻译 refuse_type 枚举","拒绝或取消原因，观察日已知的后续业务结果",{"11":[126,19,54]},"按观察日取值。R11 证件识别拒绝、R4 人脸拒绝、R6 信审拒绝、R8 活体拒绝、R9 欺诈拒绝、R14 预约规则拒绝、R20 放弃取消、R21 重复进件后客户放弃、R22 客户放弃取消。其他情况保留原值。",1334,1150,"a.refusal_reason"],
+["confirmed_amount","进件确认金额",22,4,0,"源列 confirm_amt","申请确认金额，观察日已知的后续业务结果",{"11":[28,19,54]},"取观察日提现记录的确认金额。金额反映截至观察日的确认结果，进件提交时可能尚未确定。",1335,1151,"a.confirmed_amount"],
+["reserved_at","最近预约时间",23,10,1,"取同进件最大 reserve_time","提现 DWD 登记的最近一次已知预约时间，沿用提现业务时钟",{"11":[19,139,140,54]},"从提现 DWD 同分区提取同一 cash_id 登记的全部非空预约时间，取最大值。",1336,1152,"rv.reserved_at"],
+["reservation_ids","登记预约号列表",23,0,1,"取同进件预约号去重升序数组","提现 DWD 随进件登记的预约号，去重排序，无登记时为空",{"11":[19,139,140,54]},"从提现 DWD 同分区收集同一 cash_id 登记的所有 reserve_id，去重排序后生成 ARRAY\u003cSTRING>，无预约为空。",1337,1153,"rv.ids AS reservation_ids"],
+["plan_contract_amount","贷前方案合同额",23,6,1,"按唯一虚拟单与风控 sn 关联方案合同额","观察日随单贷前方案合同额，区别于提现确认金额和最终放款金额",{"10":[30,176,174,151,54],"11":[176,170,151]},"按非共享 virtual_order_id + user_id（且校验 sn 一致）关联贷前方案表；同进件方案多版本冲突时置空。",1338,1154,"a.plan_contract_amount"],
+["plan_in_hand_amount","贷前方案预计到手额",23,6,1,"按唯一虚拟单与风控 sn 关联方案到手额","观察日随单贷前方案预计到手额",{"10":[70,176,174,151,54],"11":[176,170,151]},"与方案合同额同源提取贷前方案预计到手金额 in_hand_amount。",1339,1155,"a.plan_in_hand_amount"],
+["plan_model_a_score_at_snapshot","贷前方案模型 A 分",23,9,1,"解析 model_a_payload.score 为数值","观察日随单贷前方案模型 A 分，取 score，缺失或非数字时为空",{"10":[90,176,174,151,54],"11":[176,170,151]},"校验 model_a_payload JSON 合法后提取 $.score，符合浮点数正则时转为 DOUBLE。",1340,1156,"a.plan_model_a_score_at_snapshot"],
+["risk_request_id","风控调用流水号",23,10,1,"提现 sn 优先，缺失回退唯一贷前方案 sn","风控流水号，优先提现 sn，缺失时使用唯一匹配的贷前方案 sn",{"11":[151,19],"10":[151,176,174]},"优先使用提现表 sn，缺失时回退唯一匹配贷前方案中的 sn。",1341,1157,"a.risk_request_id"],
+["root_order_count","根放款笔数",8,2,1,"汇总自 dws_order_meta_mx_full.root_order_key","观察日该进件对应的根放款笔数；当天根快照缺失时直接报错拦截",{"14":[4,144,153,95]},"按 application_id 汇总同日 dws_order_meta_mx_full 根单笔数（未放款为 0）；上游未刷新或分期全空时 FAILIF 报错拦截。",1342,1158,"COALESCE(bk.root_order_count, 0) AS root_order_count"],
+["root_order_keys","根订单键列表",8,0,1,"汇总自 dws_order_meta_mx_full.root_order_key","本进件对应的全部根订单键，可展开与当期独立分期表关联",{"14":[4,144,153]},"同观察日按进件号匹配根订单，将 root_order_key 去重排序成数组，可展开关联根单及各期。无匹配根单或同日快照缺失时留空。 写入前通过 root_ready (FAILIF) 强制校验根单表已刷新且分期汇总非空。",1343,1159,"bk.root_order_keys"],
+["root_disbursed_date","统一放款日",8,3,1,"汇总自 dws_order_meta_mx_full.disbursed_date","该进件所有根放款日期均已知且在同一日时填写；多日放款按 root_order_keys 回查逐根放款日",{"14":[4,51,153]},"同观察日归属于该进件的根单全部有放款日且日期均相同，返回共同日期。跨日、某根缺日期或无根单时留空。 写入前通过 root_ready (FAILIF) 强制校验根单表已刷新且分期汇总非空。",1344,1160,"bk.disbursed_date AS root_disbursed_date"],
+["root_contract_amount","根单合同额合计",8,6,1,"汇总自 dws_order_meta_mx_full.contract_amount","观察日归属本进件的各根单合计：根订单合同金额，任一根单缺值则合计未知",{"14":[4,30,153]},"按同观察日和进件号归集各根订单的合同金额。每个匹配根单的 contract_amount 均有值才求和，任一缺失留空。同日根快照存在但该进件无根单填 0，缺少同日根快照留空。 写入前通过 root_ready (FAILIF) 强制校验根单表已刷新且分期汇总非空。",1345,1161,"CASE WHEN bk.root_order_count IS NULL THEN CAST(0 AS DECIMAL(38,18)) ELSE bk.contract_a..."],
+["root_in_hand_amount","根单到手额合计",8,6,1,"汇总自 dws_order_meta_mx_full.in_hand_amount","观察日归属本进件的各根单合计：根订单实际到手金额，任一根单缺值则合计未知",{"14":[4,70,153]},"按同观察日和进件号归集各根订单的实际到手金额。每个匹配根单的 in_hand_amount 均有值才求和，任一缺失留空。同日根快照存在但该进件无根单填 0，缺少同日根快照留空。 写入前通过 root_ready (FAILIF) 强制校验根单表已刷新且分期汇总非空。",1346,1162,"CASE WHEN bk.root_order_count IS NULL THEN CAST(0 AS DECIMAL(38,18)) ELSE bk.in_hand_am..."],
+["root_observed_installment_count","汇总有效期数",8,2,1,"汇总自 dws_order_meta_mx_full.observed_installment_count","观察日归属本进件的各根单合计：纳入汇总的有效期次数，任一根单缺值则合计未知",{"14":[4,95,153]},"按同观察日和进件号归集各根订单的纳入观察的有效期数。每个匹配根单的 observed_installment_count 均有值才求和，任一缺失留空。同日根快照存在但该进件无根单填 0，缺少同日根快照留空。 写入前通过 root_ready (FAILIF) 强制校验根单表已刷新且分期汇总非空。",1347,1163,"CASE WHEN bk.root_order_count IS NULL THEN CAST(0 AS BIGINT) ELSE bk.observed_installme..."],
+["root_evaluable_installment_count","汇总可评估期数",8,2,1,"汇总自 dws_order_meta_mx_full.evaluable_installment_count","观察日归属本进件的各根单合计：已过应还日且可判断是否逾期的期数，任一根单缺值则合计未知",{"14":[4,57,153]},"按同观察日和进件号归集各根订单的已过应还日且逾期可判断的期数。每个匹配根单的 evaluable_installment_count 均有值才求和，任一缺失留空。同日根快照存在但该进件无根单填 0，缺少同日根快照留空。 写入前通过 root_ready (FAILIF) 强制校验根单表已刷新且分期汇总非空。",1348,1164,"CASE WHEN bk.root_order_count IS NULL THEN CAST(0 AS BIGINT) ELSE bk.evaluable_installm..."],
+["root_overdue_installment_count","汇总曾逾期期数",8,2,1,"汇总自 dws_order_meta_mx_full.overdue_installment_count","观察日归属本进件的各根单合计：按当前应还日计算的曾逾期期数，任一根单缺值则合计未知",{"14":[4,107,153]},"按同观察日和进件号归集各根订单的按当前应还日判断曾逾期的期数。每个匹配根单的 overdue_installment_count 均有值才求和，任一缺失留空。同日根快照存在但该进件无根单填 0，缺少同日根快照留空。 写入前通过 root_ready (FAILIF) 强制校验根单表已刷新且分期汇总非空。",1349,1165,"CASE WHEN bk.root_order_count IS NULL THEN CAST(0 AS BIGINT) ELSE bk.overdue_installmen..."],
+["root_current_overdue_installment_count","汇总当前逾期期数",8,2,1,"汇总自 dws_order_meta_mx_full.current_overdue_installment_count","观察日归属本进件的各根单合计：截至观察日仍逾期的期数，任一根单缺值则合计未知",{"14":[4,37,153]},"按同观察日和进件号归集各根订单的截至观察日仍逾期的期数。每个匹配根单的 current_overdue_installment_count 均有值才求和，任一缺失留空。同日根快照存在但该进件无根单填 0，缺少同日根快照留空。 写入前通过 root_ready (FAILIF) 强制校验根单表已刷新且分期汇总非空。",1350,1166,"CASE WHEN bk.root_order_count IS NULL THEN CAST(0 AS BIGINT) ELSE bk.current_overdue_in..."],
+["root_due_scheduled_amount","已到期计划应还合计",8,6,1,"汇总自 dws_order_meta_mx_full.due_scheduled_amount","观察日归属本进件的各根单合计：已到期期次的计划应还额合计，任一根单缺值则合计未知",{"14":[4,56,153]},"按同观察日和进件号归集各根订单的已到期期次的计划应还金额。每个匹配根单的 due_scheduled_amount 均有值才求和，任一缺失留空。同日根快照存在但该进件无根单填 0，缺少同日根快照留空。 写入前通过 root_ready (FAILIF) 强制校验根单表已刷新且分期汇总非空。",1351,1167,"CASE WHEN bk.root_order_count IS NULL THEN CAST(0 AS DECIMAL(38,18)) ELSE bk.due_schedu..."],
+["root_scheduled_repaid_amount","普通月供实还合计",8,8,1,"汇总自 dws_order_meta_mx_full.scheduled_repaid_amount","观察日归属本进件的各根单合计：各期普通冲抵流水月还款实还合计，任一根单缺值则合计未知",{"14":[4,145,153]},"按同观察日和进件号归集各根订单的普通冲抵流水的月还款实还金额。每个匹配根单的 scheduled_repaid_amount 均有值才求和，任一缺失留空。同日根快照存在但该进件无根单填 0，缺少同日根快照留空。 写入前通过 root_ready (FAILIF) 强制校验根单表已刷新且分期汇总非空。",1352,1168,"CASE WHEN bk.root_order_count IS NULL THEN CAST(0 AS DECIMAL(38,8)) ELSE bk.scheduled_r..."],
+["root_overdue_scheduled_amount","当前在逾余额合计",8,6,1,"汇总自 dws_order_meta_mx_full.overdue_scheduled_amount","观察日归属本进件的各根单合计：当前在逾期次的月还款余额合计，任一根单缺值则合计未知",{"14":[4,108,153]},"按同观察日和进件号归集各根订单的仍在逾期期次的月还款余额。每个匹配根单的 overdue_scheduled_amount 均有值才求和，任一缺失留空。同日根快照存在但该进件无根单填 0，缺少同日根快照留空。 写入前通过 root_ready (FAILIF) 强制校验根单表已刷新且分期汇总非空。",1353,1169,"CASE WHEN bk.root_order_count IS NULL THEN CAST(0 AS DECIMAL(38,18)) ELSE bk.overdue_sc..."],
+["root_penalty_repaid_amount","罚息实还合计",8,8,1,"汇总自 dws_order_meta_mx_full.penalty_repaid_amount","观察日归属本进件的各根单合计：各期普通冲抵流水罚息实还合计，任一根单缺值则合计未知",{"14":[4,112,153]},"按同观察日和进件号归集各根订单的普通冲抵流水的罚息实还金额。每个匹配根单的 penalty_repaid_amount 均有值才求和，任一缺失留空。同日根快照存在但该进件无根单填 0，缺少同日根快照留空。 写入前通过 root_ready (FAILIF) 强制校验根单表已刷新且分期汇总非空。",1354,1170,"CASE WHEN bk.root_order_count IS NULL THEN CAST(0 AS DECIMAL(38,8)) ELSE bk.penalty_rep..."],
+["root_contract_extension_count","根单展期次数合计",8,2,1,"汇总自 dws_order_meta_mx_full.contract_extension_count","观察日归属本进件的各根单合计：按合同链计算的根订单展期次数，任一根单缺值则合计未知",{"14":[4,32,153]},"根订单取同一合同链的最大 delay_count 与非根合同条数中较大者。进件事件再按同日 application_id 汇总各根单的次数。各根单数值完整才求和；同日根快照存在且该进件无根单时取 0，缺少同日根快照时留空。该值沿根单的放款合同链追溯。 写入前通过 root_ready (FAILIF) 强制校验根单表已刷新且分期汇总非空。",1355,1171,"CASE WHEN bk.root_order_count IS NULL THEN CAST(0 AS BIGINT) ELSE bk.contract_extension..."],
+["root_extension_fee_paid_amount","已付展期费合计",8,6,1,"汇总自 dws_order_meta_mx_full.extension_fee_paid_amount","观察日归属本进件的各根单合计：支付交易表展期费成功金额合计，任一根单缺值则合计未知",{"14":[4,59,153]},"按同观察日和进件号归集各根订单的展期费支付交易的成功金额。每个匹配根单的 extension_fee_paid_amount 均有值才求和，任一缺失留空。同日根快照存在但该进件无根单填 0，缺少同日根快照留空。 写入前通过 root_ready (FAILIF) 强制校验根单表已刷新且分期汇总非空。",1356,1172,"CASE WHEN bk.root_order_count IS NULL THEN CAST(0 AS DECIMAL(38,18)) ELSE bk.extension_..."]
+]},
+"user":{"name":"dws_user_meta_mx_full","title":"用户注册营销表","grain":"每个注册用户一行","pk":"user_id","rows":"29,795","order":5,"layer":"独立并行 · 直接读 DWD","note":"归并全量注册用户档案并通过手机号 SHA-256 关联电销名单与外呼记录（放开跨 APP 同号多 user_id 限制）。","fields":[
+["snapshot_date","业务观察日",11,3,1,"调度参数 bizdate 转 DATE","业务观察日",{"16":[13]},"将八位 bizdate 按 yyyymmdd 转为 DATE。三个源 DWD 均读取这个业务日的 dt 分区。",1470,1369,"CAST(TO_DATE('${bizdate}','yyyymmdd') AS DATE) AS snapshot_date"],
+["user_id","注册用户编号",11,10,0,"源列 user_id（去空白）","注册用户 UUID，每个用户唯一",{"12":[170,54]},"去掉首尾空格，过滤空用户号，按 UUID 归并当日注册档案。",1471,1370,"u.user_id"],
+["registered_at","最早注册时间",11,10,1,"取用户最小非空 reg_time","最早登记的注册时间，注册业务时钟",{"12":[170,127,54]},"每个用户取最小非空 reg_time，保留注册业务时钟。",1472,1371,"u.registered_at"],
+["registration_app","注册客户端",11,10,1,"最早注册组唯一时取 app_ownership","最早登记时唯一可确认的注册客户端",{"12":[170,127,3,54]},"按用户把 reg_time 从早到晚排序，空时间排在末尾。在最早一组记录中，只有一个不同的非空值时取值，否则为空。",1473,1372,"u.registration_app"],
+["registration_platform","注册终端",11,10,1,"最早注册组唯一取值并翻译平台枚举","最早登记时唯一可确认的注册终端来源",{"12":[170,127,155,54]},"按用户把 reg_time 从早到晚排序，空时间排在末尾。在最早一组记录中，只有一个不同的非空值时取值，否则为空。 将 android、ios、wap 分别显示为 Android、iOS、移动网页，其余沿用源值。",1475,1373,"CASE LOWER(u.registration_platform) WHEN 'android' THEN 'Android' WHEN 'ios' THEN 'iOS'..."],
+["registration_channel","注册渠道",11,10,1,"最早注册组唯一时取 sub_channel","最早登记时唯一可确认的注册渠道",{"12":[170,127,161,54]},"按用户把 reg_time 从早到晚排序，空时间排在末尾。在最早一组记录中，只有一个不同的非空值时取值，否则为空。",1476,1374,"u.registration_channel"],
+["snapshot_user_level","观察日用户等级",11,10,1,"当日档案等级唯一非空时取值","观察日注册档案中唯一可确认的用户等级",{"12":[170,171,54]},"对观察日该用户的全部注册档案取唯一非空等级；多个等级冲突时为空。",1477,1375,"u.snapshot_user_level"],
+["snapshot_account_status","观察日账户状态",11,10,1,"NULLIF/TRIM 清洗后校验唯一性并译为中文","观察日注册档案中唯一可确认的冻结状态",{"12":[170,87,54]},"将 CAST(lock_status AS STRING) 去空格转空后校验用户下唯一性；0 映射为正常，1 映射为已冻结，其余保留源值。",1478,1376,"CASE u.account_code WHEN '0' THEN '正常' WHEN '1' THEN '已冻结' ELSE u.account_code END AS s..."],
+["registration_phone_key","注册手机号关联键",11,10,1,"计算手机号 SHA-256 摘要","最早登记记录的唯一号码 SHA256，仅用于等值关联",{"12":[170,127,89,54]},"手机号去首尾空格，空串转 NULL，再做 SHA-256。最早登记的记录中只有一个非空号码摘要时保留。",1479,1377,"u.registration_phone_key"],
+["snapshot_same_phone_appearance_count","观察日同号入名单次数",17,2,1,"同号名单按批次去重计数（支持多 APP 共用手机号）","观察日同号非测试名单出现次数，同批计一次，批次缺失按条目计",{"12":[170,89,127,54],"4":[88,79,116,9,10,165,53,54]},"仅校验 registration_phone_key 非空（放开跨 APP 多 user_id 限制），通过手机号 SHA-256 关联指定商户最新去重且排除测试批次的电销名单，按非空 batch_id（缺批次按 list_id）去重计数。",1481,1378,"CASE WHEN ls.list_observed = 1 AND u.registration_phone_key IS NOT NULL THEN COALESCE(s..."],
+["snapshot_latest_list_id","观察日最近名单条目",17,10,1,"按上传时间选最近同号名单 list_id","观察日最近上传的同号非测试名单条目编号",{"12":[170,89,127,54],"4":[88,79,116,9,10,165,53,54]},"只要用户登记了非空手机号摘要，即与名单号码摘要匹配；限定 SQL 指定商户，名单条目按 list_id 取最新版，排除批次名含“测试”或“ceshi”的记录。 按上传时间降序、同刻 list_id 降序选第一条，返回 list_id。有匹配条目的上传时间缺失时留空。",1482,1379,"CASE WHEN s.missing_uploads = 0 THEN s.last_list_id END AS snapshot_latest_list_id"],
+["snapshot_latest_batch_id","观察日最近名单批次",17,10,1,"取最近同号名单所属 batch_id","观察日最近上传的同号非测试名单批次编号",{"12":[170,89,127,54],"4":[88,79,116,9,10,165,53,54]},"只要用户登记了非空手机号摘要，即与名单号码摘要匹配；限定 SQL 指定商户，名单条目按 list_id 取最新版，排除批次名含“测试”或“ceshi”的记录。 按上传时间降序、同刻 list_id 降序选第一条，取该条的 batch_id。有匹配条目缺上传时间时留空。",1483,1380,"CASE WHEN s.missing_uploads = 0 THEN s.last_batch_id END AS snapshot_latest_batch_id"],
+["snapshot_same_phone_call_count","观察日同号外呼次数",17,2,1,"按名单与手机号关联有效外呼计数（支持多 APP 同号）","观察日名单和电话均同号的非测试名单呼出次数，包含注册后的外呼",{"12":[170,89,127,54],"4":[79,116,10],"5":[88,69,79,117,17,68,35,54]},"在所有手机号非空用户（含跨 APP 同号多 user_id）的同号非测试名单上，按 list_id + phone_key 关联指定商户最新版本呼出记录（call_type=2）计数，无外呼记 0。",1485,1381,"CASE WHEN ls.list_observed = 1 AND u.registration_phone_key IS NOT NULL AND (ts.call_ob..."],
+["snapshot_same_phone_connected_count","观察日同号接通次数",17,2,1,"统计上述同号呼出记录中 call_result=1 的次数","观察日同号非测试名单中已接通的同号呼出次数",{"12":[170,89,127,54],"4":[79,116,10],"5":[88,69,79,117,17,16,54]},"沿用同号外呼关联条件，统计呼出且 call_result=1（已接通）的记录次数。",1487,1382,"CASE WHEN ls.list_observed = 1 AND u.registration_phone_key IS NOT NULL AND (ts.call_ob..."],
+["snapshot_first_list_at","首次入同号名单时间",17,10,1,"取同号非测试名单最小上传时间","观察日同号非测试名单首次上传时间，营销业务时钟，任一上传时间缺失时为空",{"12":[170,89,127,54],"4":[79,116,10,165,54]},"在匹配到的同号非测试名单上传时间全部非空（missing_uploads=0）时，取 MIN(up_time)；任一上传时间缺失则置空。",1488,1383,"CASE WHEN s.missing_uploads=0 THEN s.first_list_at END AS snapshot_first_list_at"],
+["snapshot_latest_list_at","最近入同号名单时间",17,10,1,"取同号非测试名单最大上传时间","观察日同号非测试名单最近上传时间，营销业务时钟，任一上传时间缺失时为空",{"12":[170,89,127,54],"4":[79,116,10,165,54]},"在匹配到的同号非测试名单上传时间全部非空（missing_uploads=0）时，取 MAX(up_time)；任一上传时间缺失则置空。",1489,1384,"CASE WHEN s.missing_uploads=0 THEN s.latest_list_at END AS snapshot_latest_list_at"]
+]}},
+"stats":{"install":{
+"snapshot_date":{"k":"date","gran":"day","n":29665,"nn":29665,"s":{"min":"2026-12-09","max":"2026-12-09","days":1},"b":[["2026-12-09",29665]]},
+"installment_no":{"k":"num","mode":"discrete","n":29665,"nn":29665,"s":{"min":"1","p50":"1","p90":"2","max":"7","mean":"1.50","uniq":7},"b":[["1",14930],["2",14615],["3",62],["4",27],["5",26],["6",4],["7",1]]},
+"total_installments":{"k":"num","mode":"discrete","n":29665,"nn":29665,"s":{"min":"1","p50":"2","p90":"2","max":"7","mean":"2.01","uniq":7},"b":[["1",315],["2",29106],["3",105],["4",4],["5",110],["6",18],["7",7]]},
+"borrow_type":{"k":"cat","n":29665,"nn":29665,"s":{"uniq":2,"top1":"首借","top1_pct":55.5},"b":[["首借",16470],["复借",13195]]},
+"disbursed_at":{"k":"date","gran":"week","n":29665,"nn":29665,"s":{"min":"2026-07-22","max":"2026-12-09","days":141},"b":[["07-20",8],["07-27",19],["08-03",24],["08-10",90],["08-17",184],["08-24",290],["08-31",487],["09-07",838],["09-14",1021],["09-21",935],["09-28",1215],["10-05",1782],["10-12",2450],["10-19",2757],["10-26",3137],["11-02",2764],["11-09",2524],["11-16",2470],["11-23",2638],["11-30",2814],["12-07",1218]]},
+"due_at":{"k":"date","gran":"week","n":29665,"nn":29665,"s":{"min":"2026-07-24","max":"2026-12-21","days":151},"b":[["07-20",5],["07-27",1],["08-03",16],["08-10",34],["08-17",150],["08-24",219],["08-31",389],["09-07",570],["09-14",970],["09-21",858],["09-28",751],["10-05",1165],["10-12",1756],["10-19",2430],["10-26",2785],["11-02",3123],["11-09",2816],["11-16",2471],["11-23",2483],["11-30",2728],["12-07",2992],["12-14",951],["12-21",2]]},
+"contract_amount":{"k":"num","mode":"hist","n":29665,"nn":29665,"s":{"min":"40","p50":"2,000","p90":"4,000","max":"35.0k","mean":"2,624.9","uniq":106},"b":[["0~999",93],["1000~1999",9822],["2000~2999",11806],["3000~3999",4354],["4000~4999",1553],["5000~5999",1000],["6000~6999",292],["7000~7999",249],["8000~8999",147],["9000~9999",35],[">10000",314]]},
+"in_hand_amount":{"k":"num","mode":"hist","n":29665,"nn":29665,"s":{"min":"24","p50":"1,200","p90":"2,400","max":"27.0k","mean":"1,581.0","uniq":163},"b":[["0~1000",1594],["1000~2000",22820],["2000~3000",3215],["3000~4000",1273],["4000~5000",386],["5000~6000",64],[">6000",313]]},
+"original_scheduled_amount":{"k":"num","mode":"hist","n":29665,"nn":29665,"s":{"min":"20","p50":"1,000","p90":"2,000","max":"35.0k","mean":"1,329.4","uniq":169},"b":[["0~500",117],["500~1000",9834],["1000~1500",11804],["1500~2000",4316],["2000~2500",1503],["2500~3000",986],["3000~3500",340],["3500~4000",247],["4000~4500",147],["4500~5000",38],[">5000",333]]},
+"original_principal":{"k":"num","mode":"hist","n":29665,"nn":29634,"s":{"min":"12","p50":"600","p90":"1,200","max":"27.0k","mean":"801.0","uniq":189},"b":[["0~500",1597],["500~1000",22805],["1000~1500",3161],["1500~2000",1285],["2000~2500",386],["2500~3000",70],[">3000",330]]},
+"principal_waived_to_date":{"k":"num","mode":"hist","n":29665,"nn":29634,"s":{"min":"0","p50":"0","p90":"0","max":"10.2k","mean":"1.66","uniq":25},"b":[["= 0",29604],["1~1999",24],["2000~3999",1],["4000~5999",2],["6000~7999",2],["8000~9999",0],["10000~12000",1]]},
+"service_fee_waived_to_date":{"k":"num","mode":"hist","n":29665,"nn":29634,"s":{"min":"0","p50":"0","p90":"0","max":"5,000","mean":"0.6563","uniq":16},"b":[["= 0",29617],["1~999",11],["1000~1999",3],["2000~2999",0],["3000~3999",1],["4000~5000",2]]},
+"remaining_scheduled_amount":{"k":"num","mode":"hist","n":29665,"nn":29665,"s":{"min":"0","p50":"0","p90":"1,400","max":"35.0k","mean":"503.1","uniq":214},"b":[["= 0",17648],["(0,500]",137],["500~1000",4215],["1000~1500",4871],["1500~2000",1619],["2000~2500",531],["2500~3000",335],["3000~3500",105],["3500~4000",77],[">4000",127]]},
+"repayment_entry_count":{"k":"num","mode":"discrete","n":29665,"nn":29665,"s":{"min":"0","p50":"1","p90":"1","max":"17","mean":"0.6462","uniq":11},"b":[["0",11643],["1",17102],["2",788],["3",88],["4",25],["5",6],["6",8],["7",2],["9",1],["11",1],["17",1]]},
+"first_repaid_at":{"k":"date","gran":"week","n":29665,"nn":18022,"s":{"min":"2026-07-23","max":"2026-12-09","days":140},"b":[["07-20",2],["08-03",11],["08-10",25],["08-17",117],["08-24",188],["08-31",276],["09-07",450],["09-14",689],["09-21",497],["09-28",503],["10-05",839],["10-12",1122],["10-19",1501],["10-26",1749],["11-02",2051],["11-09",1802],["11-16",1585],["11-23",1784],["11-30",1936],["12-07",895]]},
+"last_repaid_at":{"k":"date","gran":"week","n":29665,"nn":18022,"s":{"min":"2026-07-23","max":"2026-12-09","days":140},"b":[["07-20",2],["08-03",11],["08-10",23],["08-17",116],["08-24",190],["08-31",274],["09-07",445],["09-14",692],["09-21",499],["09-28",496],["10-05",832],["10-12",1111],["10-19",1503],["10-26",1735],["11-02",2051],["11-09",1817],["11-16",1589],["11-23",1786],["11-30",1938],["12-07",912]]},
+"principal_repaid_from_events":{"k":"num","mode":"hist","n":29665,"nn":29587,"s":{"min":"0","p50":"510","p90":"1,050","max":"27.0k","mean":"493.6","uniq":223},"b":[["= 0",11881],["(0,500]",1048],["500~1000",13282],["1000~1500",1988],["1500~2000",838],["2000~2500",268],["2500~3000",54],[">3000",228]]},
+"service_fee_repaid_from_events":{"k":"num","mode":"hist","n":29665,"nn":29587,"s":{"min":"0","p50":"340","p90":"700","max":"14.2k","mean":"326.5","uniq":198},"b":[["= 0",11720],["(0,250]",802],["250~500",9555],["500~750",4999],["750~1000",1113],["1000~1250",800],["1250~1500",207],["1500~1750",120],["1750~2000",33],[">2000",238]]},
+"scheduled_repaid_from_events":{"k":"num","mode":"hist","n":29665,"nn":29665,"s":{"min":"0","p50":"850","p90":"1,750","max":"30.0k","mean":"823.6","uniq":249},"b":[["= 0",11701],["(0,1000]",5992],["1000~2000",9575],["2000~3000",1614],["3000~4000",406],["4000~5000",139],[">5000",238]]},
+"penalty_repaid_from_events":{"k":"num","mode":"hist","n":29665,"nn":29665,"s":{"min":"0","p50":"0","p90":"0","max":"35.0k","mean":"37.19","uniq":184},"b":[["= 0",27758],["(0,500]",1301],["500~1000",374],["1000~1500",124],["1500~2000",38],["2000~2500",21],["2500~3000",9],["3000~3500",8],["3500~4000",5],[">4000",27]]},
+"extension_offset_from_events":{"k":"num","mode":"discrete","n":29665,"nn":29665,"s":{"min":"0","p50":"0","p90":"0","max":"0","mean":"0","uniq":1},"b":[["0",29665]]},
+"repaid_by_due":{"k":"num","mode":"hist","n":29665,"nn":29665,"s":{"min":"0","p50":"850","p90":"1,700","max":"30.0k","mean":"735.5","uniq":212},"b":[["= 0",13600],["(0,1000]",5314],["1000~2000",8619],["2000~3000",1462],["3000~4000",347],["4000~5000",113],[">5000",210]]},
+"repayment_stage":{"k":"cat","n":29665,"nn":29665,"s":{"uniq":4,"top1":"已结清","top1_pct":59.9},"b":[["已结清",17771],["逾期未结清",9339],["未到期",2343],["当日到期",212]]},
+"installment_settled_at":{"k":"date","gran":"week","n":29665,"nn":17771,"s":{"min":"2026-07-23","max":"2026-12-09","days":140},"b":[["07-20",1],["08-03",10],["08-10",23],["08-17",115],["08-24",190],["08-31",270],["09-07",440],["09-14",681],["09-21",495],["09-28",488],["10-05",817],["10-12",1100],["10-19",1473],["10-26",1706],["11-02",2005],["11-09",1795],["11-16",1575],["11-23",1771],["11-30",1921],["12-07",895]]},
+"days_past_due":{"k":"num","mode":"hist","n":29665,"nn":29665,"s":{"min":"0","p50":"0","p90":"47","max":"138","mean":"12.42","uniq":125},"b":[["= 0",18373],["1~19",4150],["20~39",2910],["40~59",2569],["60~79",991],["80~99",543],["100~119",119],["120~140",10]]},
+"overdue_scheduled_amount":{"k":"num","mode":"hist","n":29665,"nn":29665,"s":{"min":"0","p50":"0","p90":"1,250","max":"15.0k","mean":"382.5","uniq":172},"b":[["= 0",20329],["(0,500]",104],["500~1000",3759],["1000~1500",3382],["1500~2000",1228],["2000~2500",392],["2500~3000",241],["3000~3500",78],["3500~4000",60],[">4000",92]]}
+},
+"order":{
+"snapshot_date":{"k":"date","gran":"day","n":14930,"nn":14930,"s":{"min":"2026-12-09","max":"2026-12-09","days":1},"b":[["2026-12-09",14930]]},
+"borrow_type":{"k":"cat","n":14930,"nn":14930,"s":{"uniq":2,"top1":"首借","top1_pct":55.4},"b":[["首借",8276],["复借",6654]]},
+"borrow_count":{"k":"num","mode":"hist","n":14930,"nn":14930,"s":{"min":"1","p50":"1","p90":"4","max":"36","mean":"2.18","uniq":36},"b":[["1",8232],["2",3065],["3",1432],["4",746],["5",453],["6",303],["7",198],["8",139],["9",103],["10",74],[">11",185]]},
+"disbursed_at":{"k":"date","gran":"week","n":14930,"nn":14930,"s":{"min":"2026-07-22","max":"2026-12-09","days":141},"b":[["07-20",6],["07-27",12],["08-03",11],["08-10",70],["08-17",101],["08-24",148],["08-31",248],["09-07",433],["09-14",531],["09-21",499],["09-28",620],["10-05",900],["10-12",1227],["10-19",1354],["10-26",1570],["11-02",1376],["11-09",1260],["11-16",1237],["11-23",1317],["11-30",1405],["12-07",605]]},
+"disbursed_date":{"k":"date","gran":"week","n":14930,"nn":14930,"s":{"min":"2026-07-22","max":"2026-12-09","days":141},"b":[["07-20",6],["07-27",12],["08-03",11],["08-10",70],["08-17",101],["08-24",148],["08-31",248],["09-07",433],["09-14",531],["09-21",499],["09-28",620],["10-05",900],["10-12",1227],["10-19",1354],["10-26",1570],["11-02",1376],["11-09",1260],["11-16",1237],["11-23",1317],["11-30",1405],["12-07",605]]},
+"days_since_disbursed":{"k":"num","mode":"hist","n":14930,"nn":14930,"s":{"min":"0","p50":"39","p90":"81","max":"140","mean":"40.97","uniq":139},"b":[["0~19",3835],["20~39",3811],["40~59",3818],["60~79",1906],["80~99",1178],["100~119",334],["120~140",48]]},
+"contract_amount":{"k":"num","mode":"hist","n":14930,"nn":14930,"s":{"min":"40","p50":"2,000","p90":"4,000","max":"35.0k","mean":"2,640.0","uniq":106},"b":[["0~999",49],["1000~1999",4941],["2000~2999",5935],["3000~3999",2197],["4000~4999",771],["5000~5999",509],["6000~6999",148],["7000~7999",123],["8000~8999",70],["9000~9999",18],[">10000",169]]},
+"in_hand_amount":{"k":"num","mode":"hist","n":14930,"nn":14930,"s":{"min":"24","p50":"1,200","p90":"2,400","max":"27.0k","mean":"1,593.2","uniq":163},"b":[["0~1000",822],["1000~2000",11465],["2000~3000",1607],["3000~4000",646],["4000~5000",189],["5000~6000",34],[">6000",167]]},
+"root_contract_status":{"k":"cat","n":14930,"nn":14930,"s":{"uniq":5,"top1":"正常结清","top1_pct":39.9},"b":[["正常结清",5954],["逾期",5690],["还款中",1342],["逾期结清",993],["提前还款完成",951]]},
+"root_contract_payment_actual":{"k":"num","mode":"hist","n":14930,"nn":10155,"s":{"min":"0","p50":"2,000","p90":"4,000","max":"42.6k","mean":"2,514.8","uniq":392},"b":[["0~1000",621],["1000~2000",3782],["2000~3000",3222],["3000~4000",1328],["4000~5000",507],["5000~6000",308],["6000~7000",101],["7000~8000",86],["8000~9000",47],["9000~10000",16],[">10000",137]]},
+"latest_contract_status":{"k":"cat","n":14930,"nn":14930,"s":{"uniq":5,"top1":"正常结清","top1_pct":39.9},"b":[["正常结清",5954],["逾期",5690],["还款中",1342],["逾期结清",993],["提前还款完成",951]]},
+"latest_contract_settled_at":{"k":"date","gran":"week","n":14930,"nn":7892,"s":{"min":"2026-07-23","max":"2026-12-09","days":140},"b":[["07-20",1],["08-03",5],["08-10",13],["08-17",52],["08-24",93],["08-31",120],["09-07",200],["09-14",317],["09-21",262],["09-28",187],["10-05",320],["10-12",442],["10-19",621],["10-26",689],["11-02",913],["11-09",860],["11-16",714],["11-23",786],["11-30",900],["12-07",397]]},
+"chain_contract_count":{"k":"num","mode":"discrete","n":14930,"nn":14930,"s":{"min":"1","p50":"1","p90":"1","max":"1","mean":"1","uniq":1},"b":[["1",14930]]},
+"loan_duration_days":{"k":"num","mode":"discrete","n":14930,"nn":14930,"s":{"min":"1","p50":"5","p90":"5","max":"10","mean":"4.78","uniq":10},"b":[["1",23],["2",23],["3",1603],["4",249],["5",12725],["6",251],["7",50],["8",1],["9",4],["10",1]]},
+"merchant_id":{"k":"cat","n":14930,"nn":14930,"s":{"uniq":1,"top1":"11689","top1_pct":100.0},"b":[["11689",14930]]},
+"order_channel":{"k":"cat","n":14930,"nn":14930,"s":{"uniq":2,"top1":"10030","top1_pct":96.8},"b":[["10030",14446],["-2",484]]},
+"payout_channel":{"k":"cat","n":14930,"nn":14930,"s":{"uniq":1,"top1":"show-000004","top1_pct":100.0},"b":[["show-000004",14930]]},
+"loan_app_package":{"k":"cat","n":14930,"nn":14930,"s":{"uniq":10,"top1":"84","top1_pct":74.7},"b":[["84",11156],["85",2892],["77",520],["78",144],["82",69],["87",54],["83",49],["7",36],["79",8],["80",2]]},
+"loan_app_team":{"k":"cat","n":14930,"nn":14930,"s":{"uniq":10,"top1":"143","top1_pct":74.9},"b":[["143",11176],["144",2894],["136",521],["137",144],["141",71],["146",54],["142",52],["138",9],["139",6],["140",3]]},
+"loan_terminal_type":{"k":"cat","n":14930,"nn":14930,"s":{"uniq":2,"top1":"Android","top1_pct":79.6},"b":[["Android",11884],["iOS",3046]]},
+"loan_dept_id":{"k":"cat","n":14930,"nn":14930,"s":{"uniq":9,"top1":"11698","top1_pct":54.3},"b":[["11698",8113],["11703",5213],["11705",1236],["11706",246],["11689",57],["11702",41],["11697",18],["11692",4],["11704",2]]},
+"loan_staff_name":{"k":"cat","n":14930,"nn":14930,"s":{"uniq":28,"top1":"Alexandra del carmen serrano Téllez","top1_pct":12.9},"b":[["Alexandra del carmen serrano Téllez",1925],["Loida Gabriela Martinez Mendoza",1823],["𝑴𝒂𝒓𝒕𝒉𝒂 𝑷𝒂𝒅𝒊𝒍𝒍𝒂 ⋆˚࿔",1686],["Luis Manrique Corea Mejía",1641],["Carlos Sáenz Bonilla",1612],["jaydire yumari valle",796],["西城",659],["yuan",650],["José Antonio Castillo Herrera",555],["Jostin Asael Rivera Montenegro",542],["𝔈𝔷𝔢𝔮𝔲𝔦𝔢𝔩 𝔐𝔬𝔫𝔱𝔦𝔢𝔩🦎",539],["CARLOS ALBERTO ROIZ REYES",507],["其他(16项)",1995]]},
+"loan_user_grade":{"k":"cat","n":14930,"nn":14930,"s":{"uniq":2,"top1":"A4","top1_pct":55.6},"b":[["A4",8298],["4",6632]]},
+"risk_ab_tag":{"k":"cat","n":14930,"nn":14930,"s":{"uniq":1,"top1":"0","top1_pct":100.0},"b":[["0",14930]]},
+"risk_low_interest_tag":{"k":"cat","n":14930,"nn":14930,"s":{"uniq":1,"top1":"0","top1_pct":100.0},"b":[["0",14930]]},
+"is_mandatory":{"k":"cat","n":14930,"nn":14930,"s":{"uniq":1,"top1":"强制放款","top1_pct":100.0},"b":[["强制放款",14930]]},
+"product_id":{"k":"cat","n":14930,"nn":14930,"s":{"uniq":3,"top1":"000003","top1_pct":45.1},"b":[["000003",6727],["000001",5130],["000002",3073]]},
+"product_name":{"k":"cat","n":14930,"nn":14930,"s":{"uniq":3,"top1":"ProductoDePréstamo02","top1_pct":45.1},"b":[["ProductoDePréstamo02",6727],["线下自定义产品",5130],["Producto de préstamo",3073]]},
+"product_category":{"k":"cat","n":14930,"nn":14930,"s":{"uniq":1,"top1":"自有产品","top1_pct":100.0},"b":[["自有产品",14930]]},
+"product_type":{"k":"cat","n":14930,"nn":14930,"s":{"uniq":1,"top1":"单期产品（旧）","top1_pct":100.0},"b":[["单期产品（旧）",14930]]},
+"product_mode":{"k":"cat","n":14930,"nn":14930,"s":{"uniq":1,"top1":"自定义","top1_pct":100.0},"b":[["自定义",14930]]},
+"fund_id":{"k":"cat","n":14930,"nn":14930,"s":{"uniq":1,"top1":"JieQianDuo","top1_pct":100.0},"b":[["JieQianDuo",14930]]},
+"product_repayment_cycle":{"k":"cat","n":14930,"nn":14930,"s":{"uniq":1,"top1":"2","top1_pct":100.0},"b":[["2",14930]]},
+"product_installment_fee_rate":{"k":"num","mode":"discrete","n":14930,"nn":14930,"s":{"min":"0","p50":"0","p90":"0","max":"0","mean":"0","uniq":1},"b":[["0",14930]]},
+"application_status":{"k":"cat","n":14930,"nn":14930,"s":{"uniq":2,"top1":"结清","top1_pct":52.9},"b":[["结清",7896],["放款完成",7034]]},
+"application_source":{"k":"cat","n":14930,"nn":14930,"s":{"uniq":1,"top1":"手动","top1_pct":100.0},"b":[["手动",14930]]},
+"application_created_at":{"k":"date","gran":"week","n":14930,"nn":14930,"s":{"min":"2026-07-23","max":"2026-12-09","days":140},"b":[["07-20",6],["07-27",12],["08-03",11],["08-10",70],["08-17",101],["08-24",148],["08-31",248],["09-07",434],["09-14",531],["09-21",499],["09-28",622],["10-05",900],["10-12",1227],["10-19",1353],["10-26",1572],["11-02",1375],["11-09",1260],["11-16",1239],["11-23",1314],["11-30",1405],["12-07",603]]},
+"application_submitted_at":{"k":"date","gran":"week","n":14930,"nn":14930,"s":{"min":"2026-07-23","max":"2026-12-09","days":140},"b":[["07-20",6],["07-27",12],["08-03",11],["08-10",70],["08-17",101],["08-24",148],["08-31",248],["09-07",434],["09-14",531],["09-21",499],["09-28",622],["10-05",900],["10-12",1227],["10-19",1353],["10-26",1572],["11-02",1375],["11-09",1260],["11-16",1239],["11-23",1314],["11-30",1405],["12-07",603]]},
+"planned_disbursed_at":{"k":"date","gran":"week","n":14930,"nn":14930,"s":{"min":"2026-07-24","max":"2026-12-10","days":140},"b":[["07-20",6],["07-27",10],["08-03",13],["08-10",64],["08-17",101],["08-24",147],["08-31",228],["09-07",419],["09-14",513],["09-21",510],["09-28",613],["10-05",871],["10-12",1168],["10-19",1343],["10-26",1553],["11-02",1438],["11-09",1246],["11-16",1223],["11-23",1325],["11-30",1402],["12-07",737]]},
+"application_confirmed_amount":{"k":"num","mode":"hist","n":14930,"nn":14930,"s":{"min":"40","p50":"2,000","p90":"4,000","max":"35.0k","mean":"2,640.0","uniq":106},"b":[["0~999",49],["1000~1999",4940],["2000~2999",5936],["3000~3999",2197],["4000~4999",771],["5000~5999",509],["6000~6999",148],["7000~7999",123],["8000~8999",70],["9000~9999",18],[">10000",169]]},
+"application_contract_amount":{"k":"num","mode":"hist","n":14930,"nn":14930,"s":{"min":"40","p50":"2,000","p90":"4,000","max":"35.0k","mean":"2,640.0","uniq":106},"b":[["0~999",49],["1000~1999",4941],["2000~2999",5935],["3000~3999",2197],["4000~4999",771],["5000~5999",509],["6000~6999",148],["7000~7999",123],["8000~8999",70],["9000~9999",18],[">10000",169]]},
+"application_review_status":{"k":"cat","n":14930,"nn":14930,"s":{"uniq":2,"top1":"人审通过","top1_pct":98.9},"b":[["人审通过",14765],["非人审订单",165]]},
+"reserved_at":{"k":"date","gran":"week","n":14930,"nn":1188,"s":{"min":"2026-08-26","max":"2026-12-09","days":106},"b":[["08-24",9],["08-31",6],["09-07",21],["09-14",13],["09-21",12],["09-28",57],["10-05",71],["10-12",121],["10-19",104],["10-26",99],["11-02",112],["11-09",122],["11-16",116],["11-23",149],["11-30",129],["12-07",47]]},
+"registered_at":{"k":"date","gran":"week","n":14930,"nn":14930,"s":{"min":"2026-07-23","max":"2026-12-09","days":140},"b":[["07-20",6],["07-27",23],["08-03",11],["08-10",111],["08-17",177],["08-24",193],["08-31",300],["09-07",686],["09-14",689],["09-21",643],["09-28",962],["10-05",1163],["10-12",1604],["10-19",1350],["10-26",1504],["11-02",1250],["11-09",953],["11-16",1021],["11-23",1080],["11-30",896],["12-07",308]]},
+"days_registration_to_loan":{"k":"num","mode":"hist","n":14930,"nn":14929,"s":{"min":"0","p50":"1","p90":"22","max":"107","mean":"7.13","uniq":94},"b":[["= 0",7101],["1~19",6076],["20~39",1255],["40~59",344],["60~79",118],["80~99",33],["100~120",2]]},
+"registration_platform":{"k":"cat","n":14930,"nn":14930,"s":{"uniq":3,"top1":"Android","top1_pct":79.6},"b":[["Android",11884],["iOS",3020],["移动网页",26]]},
+"registration_channel":{"k":"cat","n":14930,"nn":14930,"s":{"uniq":2,"top1":"10030","top1_pct":96.8},"b":[["10030",14446],["-2",484]]},
+"registration_app_id":{"k":"cat","n":14930,"nn":14916,"s":{"uniq":10,"top1":"84","top1_pct":74.9},"b":[["84",11171],["85",2894],["77",520],["78",138],["82",71],["87",54],["83",52],["79",7],["80",6],["81",3]]},
+"registration_app":{"k":"cat","n":14930,"nn":14930,"s":{"uniq":10,"top1":"ConbusloPre","top1_pct":74.9},"b":[["ConbusloPre",11176],["ConbusloPre_ios",2894],["mxOffline01",521],["mxOffline02",144],["spicaCreditos",71],["prestamoLumina_ios",54],["spicaCreditos_ios",52],["mxOffline03",9],["mxOffline04",6],["mxOffline05",3]]},
+"registered_user_level":{"k":"cat","n":14930,"nn":14303,"s":{"uniq":2,"top1":"A","top1_pct":99.0},"b":[["A",14159],["Z",144]]},
+"user_gender":{"k":"cat","n":14930,"nn":14479,"s":{"uniq":2,"top1":"男","top1_pct":54.4},"b":[["男",7875],["女",6604]]},
+"user_bank_card_count":{"k":"num","mode":"discrete","n":14930,"nn":14930,"s":{"min":"1","p50":"1","p90":"1","max":"3","mean":"1.05","uniq":3},"b":[["1",14286],["2",554],["3",90]]},
+"total_installments":{"k":"num","mode":"discrete","n":14930,"nn":14930,"s":{"min":"1","p50":"2","p90":"2","max":"7","mean":"1.99","uniq":7},"b":[["1",315],["2",14553],["3",35],["4",1],["5",22],["6",3],["7",1]]},
+"observed_installment_count":{"k":"num","mode":"discrete","n":14930,"nn":14930,"s":{"min":"1","p50":"2","p90":"2","max":"7","mean":"1.99","uniq":7},"b":[["1",315],["2",14553],["3",35],["4",1],["5",22],["6",3],["7",1]]},
+"due_installment_count":{"k":"num","mode":"discrete","n":14930,"nn":14930,"s":{"min":"0","p50":"2","p90":"2","max":"6","mean":"1.81","uniq":6},"b":[["0",854],["1",1262],["2",12757],["3",32],["5",24],["6",1]]},
+"evaluable_installment_count":{"k":"num","mode":"discrete","n":14930,"nn":14930,"s":{"min":"0","p50":"2","p90":"2","max":"6","mean":"1.78","uniq":7},"b":[["0",1078],["1",1279],["2",12517],["3",31],["4",2],["5",22],["6",1]]},
+"settled_installment_count":{"k":"num","mode":"discrete","n":14930,"nn":14930,"s":{"min":"0","p50":"2","p90":"2","max":"6","mean":"1.19","uniq":7},"b":[["0",4929],["1",2296],["2",7665],["3",27],["4",2],["5",10],["6",1]]},
+"overdue_installment_count":{"k":"num","mode":"discrete","n":14930,"nn":14930,"s":{"min":"0","p50":"0","p90":"2","max":"5","mean":"0.7563","uniq":6},"b":[["0",7865],["1",2869],["2",4176],["3",11],["4",7],["5",2]]},
+"current_overdue_installment_count":{"k":"num","mode":"discrete","n":14930,"nn":14930,"s":{"min":"0","p50":"0","p90":"2","max":"5","mean":"0.6255","uniq":6},"b":[["0",9363],["1",1821],["2",3730],["3",8],["4",6],["5",2]]},
+"max_days_past_due":{"k":"num","mode":"hist","n":14930,"nn":14930,"s":{"min":"0","p50":"0","p90":"52","max":"138","mean":"15.03","uniq":122},"b":[["= 0",7865],["1~19",2779],["20~39",1689],["40~59",1546],["60~79",622],["80~99",331],["100~119",90],["120~140",8]]},
+"first_installment_overdue":{"k":"num","mode":"discrete","n":14930,"nn":13852,"s":{"min":"0","p50":"0","p90":"1","max":"1","mean":"0.3857","uniq":2},"b":[["0",8509],["1",5343]]},
+"first_due_at":{"k":"date","gran":"week","n":14930,"nn":14930,"s":{"min":"2026-07-24","max":"2026-12-16","days":146},"b":[["07-20",4],["08-03",16],["08-10",21],["08-17",119],["08-24",121],["08-31",207],["09-07",314],["09-14",514],["09-21",435],["09-28",483],["10-05",708],["10-12",995],["10-19",1331],["10-26",1414],["11-02",1573],["11-09",1322],["11-16",1221],["11-23",1256],["11-30",1385],["12-07",1480],["12-14",11]]},
+"last_due_at":{"k":"date","gran":"week","n":14930,"nn":14930,"s":{"min":"2026-07-25","max":"2026-12-21","days":150},"b":[["07-20",3],["07-27",1],["08-03",7],["08-10",19],["08-17",84],["08-24",109],["08-31",187],["09-07",271],["09-14",483],["09-21",470],["09-28",319],["10-05",480],["10-12",778],["10-19",1101],["10-26",1346],["11-02",1531],["11-09",1490],["11-16",1248],["11-23",1223],["11-30",1335],["12-07",1506],["12-14",937],["12-21",2]]},
+"first_unsettled_due_at":{"k":"date","gran":"week","n":14930,"nn":7030,"s":{"min":"2026-07-24","max":"2026-12-18","days":148},"b":[["07-20",3],["08-03",3],["08-10",12],["08-17",40],["08-24",36],["08-31",71],["09-07",92],["09-14",172],["09-21",201],["09-28",193],["10-05",270],["10-12",434],["10-19",636],["10-26",629],["11-02",653],["11-09",521],["11-16",511],["11-23",433],["11-30",478],["12-07",1414],["12-14",228]]},
+"scheduled_amount":{"k":"num","mode":"hist","n":14930,"nn":14930,"s":{"min":"40","p50":"2,000","p90":"4,000","max":"35.0k","mean":"2,641.3","uniq":123},"b":[["0~999",49],["1000~1999",4940],["2000~2999",5935],["3000~3999",2198],["4000~4999",771],["5000~5999",509],["6000~6999",148],["7000~7999",123],["8000~8999",70],["9000~9999",18],[">10000",169]]},
+"scheduled_principal_amount":{"k":"num","mode":"hist","n":14930,"nn":14910,"s":{"min":"24","p50":"1,200","p90":"2,400","max":"27.0k","mean":"1,592.0","uniq":156},"b":[["0~1000",816],["1000~2000",11465],["2000~3000",1604],["3000~4000",637],["4000~5000",188],["5000~6000",33],[">6000",167]]},
+"due_scheduled_amount":{"k":"num","mode":"hist","n":14930,"nn":14930,"s":{"min":"0","p50":"2,000","p90":"4,000","max":"35.0k","mean":"2,409.6","uniq":142},"b":[["0~1000",1069],["1000~2000",5320],["2000~3000",4983],["3000~4000",1948],["4000~5000",689],["5000~6000",442],["6000~7000",132],["7000~8000",112],["8000~9000",61],["9000~10000",17],[">10000",157]]},
+"remaining_scheduled_amount":{"k":"num","mode":"hist","n":14930,"nn":14930,"s":{"min":"0","p50":"0","p90":"2,500","max":"30.0k","mean":"980.7","uniq":201},"b":[["= 0",7902],["(0,1000]",647],["1000~2000",3062],["2000~3000",2152],["3000~4000",703],["4000~5000",224],["5000~6000",126],["6000~7000",36],[">7000",78]]},
+"overdue_scheduled_amount":{"k":"num","mode":"hist","n":14930,"nn":14930,"s":{"min":"0","p50":"0","p90":"2,300","max":"30.0k","mean":"759.9","uniq":195},"b":[["= 0",9364],["(0,1000]",592],["1000~2000",2626],["2000~3000",1464],["3000~4000",537],["4000~5000",165],["5000~6000",95],["6000~7000",27],[">7000",60]]},
+"principal_waived_amount":{"k":"num","mode":"hist","n":14930,"nn":14910,"s":{"min":"0","p50":"0","p90":"0","max":"10.2k","mean":"3.30","uniq":23},"b":[["= 0",14881],["1~1999",23],["2000~3999",1],["4000~5999",2],["6000~7999",2],["8000~9999",0],["10000~12000",1]]},
+"service_fee_waived_amount":{"k":"num","mode":"hist","n":14930,"nn":14910,"s":{"min":"0","p50":"0","p90":"0","max":"5,000","mean":"1.30","uniq":16},"b":[["= 0",14893],["1~999",11],["1000~1999",3],["2000~2999",0],["3000~3999",1],["4000~5000",2]]},
+"repayment_entry_count":{"k":"num","mode":"discrete","n":14930,"nn":14930,"s":{"min":"0","p50":"2","p90":"2","max":"17","mean":"1.28","uniq":14},"b":[["0",4832],["1",2127],["2",7193],["3",611],["4",100],["5",34],["6",10],["7",10],["8",6],["9",3],["10",1],["11",1],["12",1],["17",1]]},
+"first_repaid_at":{"k":"date","gran":"week","n":14930,"nn":10098,"s":{"min":"2026-07-23","max":"2026-12-09","days":140},"b":[["07-20",2],["08-03",10],["08-10",17],["08-17",81],["08-24",106],["08-31",154],["09-07",257],["09-14",387],["09-21",267],["09-28",343],["10-05",516],["10-12",675],["10-19",867],["10-26",1012],["11-02",1098],["11-09",939],["11-16",873],["11-23",981],["11-30",1021],["12-07",492]]},
+"last_repaid_at":{"k":"date","gran":"week","n":14930,"nn":10098,"s":{"min":"2026-07-23","max":"2026-12-09","days":140},"b":[["07-20",2],["08-03",5],["08-10",15],["08-17",58],["08-24",106],["08-31",138],["09-07",233],["09-14",370],["09-21",293],["09-28",242],["10-05",426],["10-12",582],["10-19",809],["10-26",893],["11-02",1097],["11-09",1022],["11-16",855],["11-23",915],["11-30",1218],["12-07",819]]},
+"scheduled_repaid_amount":{"k":"num","mode":"hist","n":14930,"nn":14930,"s":{"min":"0","p50":"1,700","p90":"3,500","max":"35.0k","mean":"1,636.4","uniq":263},"b":[["= 0",4854],["(0,2000]",4534],["2000~4000",4438],["4000~6000",756],["6000~8000",168],["8000~10000",63],[">10000",117]]},
+"penalty_repaid_amount":{"k":"num","mode":"hist","n":14930,"nn":14930,"s":{"min":"0","p50":"0","p90":"100","max":"35.0k","mean":"73.89","uniq":191},"b":[["= 0",13269],["(0,1000]",1408],["1000~2000",171],["2000~3000",37],["3000~4000",15],["4000~5000",15],[">5000",15]]},
+"principal_repaid_amount":{"k":"num","mode":"hist","n":14930,"nn":14870,"s":{"min":"0","p50":"1,020","p90":"2,100","max":"27.0k","mean":"980.3","uniq":238},"b":[["= 0",4902],["(0,1000]",2220],["1000~2000",6203],["2000~3000",926],["3000~4000",365],["4000~5000",118],["5000~6000",24],[">6000",112]]},
+"service_fee_repaid_amount":{"k":"num","mode":"hist","n":14930,"nn":14870,"s":{"min":"0","p50":"680","p90":"1,400","max":"14.2k","mean":"648.6","uniq":199},"b":[["= 0",4865],["(0,500]",1509],["500~1000",4986],["1000~1500",2356],["1500~2000",523],["2000~2500",358],["2500~3000",89],["3000~3500",61],["3500~4000",17],[">4000",106]]},
+"contract_extension_count":{"k":"num","mode":"hist","n":14930,"nn":14930,"s":{"min":"0","p50":"0","p90":"1","max":"42","mean":"0.2944","uniq":25},"b":[["= 0",12667],["1",1440],["2~3",592],["4~5",133],["6~7",42],["8~9",22],["10~11",6],["12~13",10],[">14",18]]},
+"extended_installment_count":{"k":"num","mode":"discrete","n":14930,"nn":14930,"s":{"min":"0","p50":"0","p90":"1","max":"6","mean":"0.1831","uniq":7},"b":[["0",12666],["1",1811],["2",445],["3",4],["4",1],["5",1],["6",2]]},
+"late_extension_installment_count":{"k":"num","mode":"discrete","n":14930,"nn":14930,"s":{"min":"0","p50":"0","p90":"0","max":"4","mean":"0.05365","uniq":4},"b":[["0",14207],["1",647],["2",75],["4",1]]},
+"first_extended_at":{"k":"date","gran":"week","n":14930,"nn":2264,"s":{"min":"2026-07-30","max":"2026-12-09","days":133},"b":[["07-27",1],["08-03",1],["08-10",2],["08-17",2],["08-24",5],["08-31",9],["09-07",16],["09-14",46],["09-21",78],["09-28",75],["10-05",105],["10-12",161],["10-19",195],["10-26",226],["11-02",243],["11-09",194],["11-16",272],["11-23",240],["11-30",284],["12-07",109]]},
+"last_extended_at":{"k":"date","gran":"week","n":14930,"nn":2264,"s":{"min":"2026-07-30","max":"2026-12-09","days":133},"b":[["07-27",1],["08-03",1],["08-10",2],["08-17",2],["08-24",5],["08-31",7],["09-07",17],["09-14",42],["09-21",69],["09-28",67],["10-05",106],["10-12",148],["10-19",178],["10-26",215],["11-02",229],["11-09",203],["11-16",239],["11-23",272],["11-30",269],["12-07",192]]},
+"extension_fee_payment_count":{"k":"num","mode":"hist","n":14930,"nn":14930,"s":{"min":"0","p50":"0","p90":"1","max":"43","mean":"0.3058","uniq":25},"b":[["= 0",12639],["1",1420],["2~3",620],["4~5",147],["6~7",43],["8~9",25],["10~11",9],["12~13",6],[">14",21]]},
+"extension_fee_paid_amount":{"k":"num","mode":"hist","n":14930,"nn":14930,"s":{"min":"0","p50":"0","p90":"280","max":"21.0k","mean":"117.4","uniq":295},"b":[["= 0",12639],["(0,1000]",1818],["1000~2000",311],["2000~3000",85],["3000~4000",28],["4000~5000",21],["5000~6000",8],[">6000",20]]},
+"last_extension_fee_paid_at":{"k":"date","gran":"week","n":14930,"nn":2291,"s":{"min":"2026-08-11","max":"2026-12-09","days":121},"b":[["08-10",1],["08-17",2],["08-24",5],["08-31",6],["09-07",15],["09-14",36],["09-21",69],["09-28",70],["10-05",110],["10-12",148],["10-19",182],["10-26",221],["11-02",240],["11-09",207],["11-16",244],["11-23",270],["11-30",270],["12-07",195]]},
+"extension_offset_amount":{"k":"num","mode":"discrete","n":14930,"nn":14930,"s":{"min":"0","p50":"0","p90":"0","max":"0","mean":"0","uniq":1},"b":[["0",14930]]},
+"collection_owner":{"k":"cat","n":14930,"nn":2395,"s":{"uniq":40,"top1":"S2-001 Jose","top1_pct":10.5},"b":[["S2-001 Jose",251],["De-0005",236],["De-0015",226],["mike",199],["De-0056",197],["De-0078",192],["De-0027",107],["D0-002Dwing",103],["De-0033",94],["S1-002-Miguel",91],["De-0017",86],["De-0022",82],["其他(28项)",531]]},
+"collection_dept_id":{"k":"cat","n":14930,"nn":6560,"s":{"uniq":13,"top1":"11696","top1_pct":57.5},"b":[["11696",3770],["11703",792],["11694",566],["11701",532],["11699",394],["11695",174],["11692",152],["11705",107],["11698",46],["11689",14],["11706",8],["11697",4],["其他(1项)",1]]},
+"collection_grade":{"k":"cat","n":14930,"nn":6560,"s":{"uniq":5,"top1":"651862","top1_pct":46.3},"b":[["651862",3036],["590427",1764],["174615",634],["535199",591],["660140",535]]},
+"collection_grade_name":{"k":"cat","n":14930,"nn":5926,"s":{"uniq":4,"top1":"S4坏账","top1_pct":51.2},"b":[["S4坏账",3036],["D1",1764],["s1",591],["s3",535]]},
+"collection_status":{"k":"cat","n":14930,"nn":6560,"s":{"uniq":3,"top1":"未催收","top1_pct":57.7},"b":[["未催收",3783],["催收中",1415],["催收成功",1362]]},
+"collection_case_status":{"k":"cat","n":14930,"nn":4499,"s":{"uniq":8,"top1":"UTJ","top1_pct":55.9},"b":[["UTJ",2514],["NA",1957],["NTD",13],["BP",7],["BP-UTJ",3],["BP-NA",2],["PTP",2],["BP-NTD",1]]},
+"collection_last_follow_at":{"k":"date","gran":"week","n":14930,"nn":4499,"s":{"min":"2026-08-11","max":"2026-11-12","days":94},"b":[["08-10",4],["08-17",8],["08-24",13],["08-31",28],["09-07",25],["09-14",67],["09-21",135],["09-28",445],["10-05",297],["10-12",362],["10-19",773],["10-26",195],["11-02",647],["11-09",1500]]},
+"collection_promise_at":{"k":"date","gran":"week","n":14930,"nn":21,"s":{"min":"2026-08-11","max":"2026-11-15","days":97},"b":[["08-10",1],["08-17",1],["09-07",3],["10-12",1],["10-19",1],["10-26",2],["11-02",5],["11-09",7]]}
+},
+"verify_dim":{
+"snapshot_date":{"k":"date","gran":"day","n":15611,"nn":15611,"s":{"min":"2026-12-09","max":"2026-12-09","days":1},"b":[["2026-12-09",15611]]},
+"applied_at":{"k":"date","gran":"week","n":15611,"nn":15611,"s":{"min":"2026-07-23","max":"2026-12-09","days":140},"b":[["07-20",7],["07-27",13],["08-03",14],["08-10",80],["08-17",111],["08-24",154],["08-31",257],["09-07",446],["09-14",556],["09-21",520],["09-28",651],["10-05",952],["10-12",1274],["10-19",1419],["10-26",1654],["11-02",1433],["11-09",1314],["11-16",1300],["11-23",1365],["11-30",1472],["12-07",619]]},
+"app_ownership":{"k":"cat","n":15611,"nn":15611,"s":{"uniq":10,"top1":"ConbusloPre","top1_pct":74.8},"b":[["ConbusloPre",11680],["ConbusloPre_ios",3023],["mxOffline01",551],["mxOffline02",153],["spicaCreditos",75],["prestamoLumina_ios",56],["spicaCreditos_ios",53],["mxOffline03",11],["mxOffline04",6],["mxOffline05",3]]},
+"registration_age_days":{"k":"num","mode":"hist","n":15611,"nn":15611,"s":{"min":"0","p50":"1","p90":"21","max":"107","mean":"6.97","uniq":95},"b":[["= 0",7559],["1~19",6272],["20~39",1275],["40~59",351],["60~79",117],["80~99",34],["100~120",3]]},
+"submitted_material_count":{"k":"num","mode":"discrete","n":15611,"nn":15611,"s":{"min":"2","p50":"5","p90":"5","max":"5","mean":"4.64","uniq":4},"b":[["2",3],["3",177],["4",5251],["5",10180]]},
+"observed_device_count":{"k":"num","mode":"discrete","n":15611,"nn":15611,"s":{"min":"0","p50":"1","p90":"1","max":"18","mean":"0.8303","uniq":13},"b":[["0",3311],["1",11992],["2",194],["3",42],["4",25],["5",26],["6",6],["7",4],["8",1],["9",2],["11",1],["17",1],["18",6]]},
+"last_client_platform":{"k":"cat","n":15611,"nn":15322,"s":{"uniq":2,"top1":"Android","top1_pct":79.3},"b":[["Android",12148],["iOS",3174]]}
+},
+"verify_event":{
+"snapshot_date":{"k":"date","gran":"day","n":15611,"nn":15611,"s":{"min":"2026-12-09","max":"2026-12-09","days":1},"b":[["2026-12-09",15611]]},
+"application_created_at":{"k":"date","gran":"week","n":15611,"nn":15611,"s":{"min":"2026-07-23","max":"2026-12-09","days":140},"b":[["07-20",7],["07-27",13],["08-03",14],["08-10",80],["08-17",111],["08-24",154],["08-31",257],["09-07",446],["09-14",556],["09-21",520],["09-28",651],["10-05",952],["10-12",1274],["10-19",1419],["10-26",1654],["11-02",1433],["11-09",1314],["11-16",1300],["11-23",1365],["11-30",1472],["12-07",619]]},
+"app_ownership":{"k":"cat","n":15611,"nn":15611,"s":{"uniq":10,"top1":"ConbusloPre","top1_pct":74.8},"b":[["ConbusloPre",11680],["ConbusloPre_ios",3023],["mxOffline01",551],["mxOffline02",153],["spicaCreditos",75],["prestamoLumina_ios",56],["spicaCreditos_ios",53],["mxOffline03",11],["mxOffline04",6],["mxOffline05",3]]},
+"product_id":{"k":"cat","n":15611,"nn":15611,"s":{"uniq":3,"top1":"000003","top1_pct":44.9},"b":[["000003",7009],["000001",5372],["000002",3230]]},
+"borrow_type":{"k":"cat","n":15611,"nn":15611,"s":{"uniq":2,"top1":"首借","top1_pct":56.1},"b":[["首借",8765],["复借",6846]]},
+"is_extension_application":{"k":"num","mode":"discrete","n":15611,"nn":15611,"s":{"min":"0","p50":"0","p90":"0","max":"0","mean":"0","uniq":1},"b":[["0",15611]]},
+"application_source":{"k":"cat","n":15611,"nn":15611,"s":{"uniq":1,"top1":"手动","top1_pct":100.0},"b":[["手动",15611]]},
+"application_status":{"k":"cat","n":15611,"nn":15611,"s":{"uniq":4,"top1":"结清","top1_pct":52.3},"b":[["结清",8162],["放款完成",7052],["进件完成",246],["用户放弃",151]]},
+"review_status":{"k":"cat","n":15611,"nn":15611,"s":{"uniq":2,"top1":"人审通过","top1_pct":98.8},"b":[["人审通过",15425],["非人审订单",186]]},
+"refusal_reason":{"k":"cat","n":15611,"nn":7,"s":{"uniq":1,"top1":"重复进件后客户放弃","top1_pct":100.0},"b":[["重复进件后客户放弃",7]]},
+"confirmed_amount":{"k":"num","mode":"hist","n":15611,"nn":15611,"s":{"min":"10","p50":"2,000","p90":"4,000","max":"35.0k","mean":"2,626.1","uniq":110},"b":[["0~999",53],["1000~1999",5196],["2000~2999",6218],["3000~3999",2284],["4000~4999",803],["5000~5999",521],["6000~6999",149],["7000~7999",124],["8000~8999",73],["9000~9999",20],[">10000",170]]},
+"reserved_at":{"k":"date","gran":"week","n":15611,"nn":1225,"s":{"min":"2026-08-26","max":"2026-12-09","days":106},"b":[["08-24",9],["08-31",6],["09-07",21],["09-14",14],["09-21",13],["09-28",60],["10-05",78],["10-12",123],["10-19",106],["10-26",101],["11-02",115],["11-09",127],["11-16",120],["11-23",153],["11-30",131],["12-07",48]]},
+"plan_contract_amount":{"k":"num","mode":"hist","n":15611,"nn":15611,"s":{"min":"10","p50":"2,000","p90":"4,000","max":"35.0k","mean":"2,626.1","uniq":110},"b":[["0~999",53],["1000~1999",5197],["2000~2999",6217],["3000~3999",2284],["4000~4999",803],["5000~5999",521],["6000~6999",149],["7000~7999",124],["8000~8999",73],["9000~9999",20],[">10000",170]]},
+"plan_in_hand_amount":{"k":"num","mode":"hist","n":15611,"nn":15611,"s":{"min":"6","p50":"1,200","p90":"2,400","max":"27.0k","mean":"1,584.6","uniq":167},"b":[["0~1000",869],["1000~2000",12020],["2000~3000",1666],["3000~4000",659],["4000~5000",193],["5000~6000",36],[">6000",168]]},
+"plan_model_a_score_at_snapshot":{"k":"num","mode":"hist","n":15611,"nn":4989,"s":{"min":"541.5","p50":"601.1","p90":"617.8","max":"647.3","mean":"600.3","uniq":3233},"b":[["540~560",36],["560~580",381],["580~600",1939],["600~620",2261],["620~640",371],["640~660",1]]},
+"root_order_count":{"k":"num","mode":"discrete","n":15611,"nn":15611,"s":{"min":"0","p50":"1","p90":"1","max":"1","mean":"0.9564","uniq":2},"b":[["0",681],["1",14930]]},
+"root_disbursed_date":{"k":"date","gran":"week","n":15611,"nn":14930,"s":{"min":"2026-07-22","max":"2026-12-09","days":141},"b":[["07-20",6],["07-27",12],["08-03",11],["08-10",70],["08-17",101],["08-24",148],["08-31",248],["09-07",433],["09-14",531],["09-21",499],["09-28",620],["10-05",900],["10-12",1227],["10-19",1354],["10-26",1570],["11-02",1376],["11-09",1260],["11-16",1237],["11-23",1317],["11-30",1405],["12-07",605]]},
+"root_contract_amount":{"k":"num","mode":"hist","n":15611,"nn":15611,"s":{"min":"0","p50":"2,000","p90":"4,000","max":"35.0k","mean":"2,524.8","uniq":107},"b":[["0~999",730],["1000~1999",4941],["2000~2999",5935],["3000~3999",2197],["4000~4999",771],["5000~5999",509],["6000~6999",148],["7000~7999",123],["8000~8999",70],["9000~9999",18],[">10000",169]]},
+"root_in_hand_amount":{"k":"num","mode":"hist","n":15611,"nn":15611,"s":{"min":"0","p50":"1,200","p90":"2,400","max":"27.0k","mean":"1,523.7","uniq":164},"b":[["0~1000",1503],["1000~2000",11465],["2000~3000",1607],["3000~4000",646],["4000~5000",189],["5000~6000",34],[">6000",167]]},
+"root_observed_installment_count":{"k":"num","mode":"discrete","n":15611,"nn":15611,"s":{"min":"0","p50":"2","p90":"2","max":"7","mean":"1.90","uniq":8},"b":[["0",681],["1",315],["2",14553],["3",35],["4",1],["5",22],["6",3],["7",1]]},
+"root_evaluable_installment_count":{"k":"num","mode":"discrete","n":15611,"nn":15611,"s":{"min":"0","p50":"2","p90":"2","max":"6","mean":"1.70","uniq":7},"b":[["0",1759],["1",1279],["2",12517],["3",31],["4",2],["5",22],["6",1]]},
+"root_overdue_installment_count":{"k":"num","mode":"discrete","n":15611,"nn":15611,"s":{"min":"0","p50":"0","p90":"2","max":"5","mean":"0.7233","uniq":6},"b":[["0",8546],["1",2869],["2",4176],["3",11],["4",7],["5",2]]},
+"root_current_overdue_installment_count":{"k":"num","mode":"discrete","n":15611,"nn":15611,"s":{"min":"0","p50":"0","p90":"2","max":"5","mean":"0.5982","uniq":6},"b":[["0",10044],["1",1821],["2",3730],["3",8],["4",6],["5",2]]},
+"root_due_scheduled_amount":{"k":"num","mode":"hist","n":15611,"nn":15611,"s":{"min":"0","p50":"2,000","p90":"4,000","max":"35.0k","mean":"2,304.5","uniq":142},"b":[["0~1000",1750],["1000~2000",5320],["2000~3000",4983],["3000~4000",1948],["4000~5000",689],["5000~6000",442],["6000~7000",132],["7000~8000",112],["8000~9000",61],["9000~10000",17],[">10000",157]]},
+"root_scheduled_repaid_amount":{"k":"num","mode":"hist","n":15611,"nn":15611,"s":{"min":"0","p50":"1,700","p90":"3,400","max":"35.0k","mean":"1,565.0","uniq":263},"b":[["= 0",5535],["(0,2000]",4534],["2000~4000",4438],["4000~6000",756],["6000~8000",168],["8000~10000",63],[">10000",117]]},
+"root_overdue_scheduled_amount":{"k":"num","mode":"hist","n":15611,"nn":15611,"s":{"min":"0","p50":"0","p90":"2,300","max":"30.0k","mean":"726.8","uniq":195},"b":[["= 0",10045],["(0,1000]",592],["1000~2000",2626],["2000~3000",1464],["3000~4000",537],["4000~5000",165],["5000~6000",95],["6000~7000",27],[">7000",60]]},
+"root_penalty_repaid_amount":{"k":"num","mode":"hist","n":15611,"nn":15611,"s":{"min":"0","p50":"0","p90":"85","max":"35.0k","mean":"70.67","uniq":191},"b":[["= 0",13950],["(0,1000]",1408],["1000~2000",171],["2000~3000",37],["3000~4000",15],["4000~5000",15],[">5000",15]]},
+"root_contract_extension_count":{"k":"num","mode":"hist","n":15611,"nn":15611,"s":{"min":"0","p50":"0","p90":"1","max":"42","mean":"0.2815","uniq":25},"b":[["= 0",13348],["1",1440],["2~3",592],["4~5",133],["6~7",42],["8~9",22],["10~11",6],["12~13",10],[">14",18]]},
+"root_extension_fee_paid_amount":{"k":"num","mode":"hist","n":15611,"nn":15611,"s":{"min":"0","p50":"0","p90":"255","max":"21.0k","mean":"112.3","uniq":295},"b":[["= 0",13320],["(0,1000]",1818],["1000~2000",311],["2000~3000",85],["3000~4000",28],["4000~5000",21],["5000~6000",8],[">6000",20]]}
+},
+"user":{
+"snapshot_date":{"k":"date","gran":"day","n":29795,"nn":29795,"s":{"min":"2026-12-09","max":"2026-12-09","days":1},"b":[["2026-12-09",29795]]},
+"registered_at":{"k":"date","gran":"week","n":29795,"nn":29795,"s":{"min":"2026-07-23","max":"2026-12-09","days":140},"b":[["07-20",46],["07-27",46],["08-03",72],["08-10",123],["08-17",186],["08-24",666],["08-31",1120],["09-07",1374],["09-14",1925],["09-21",2067],["09-28",1822],["10-05",2059],["10-12",3100],["10-19",2479],["10-26",2062],["11-02",1814],["11-09",1622],["11-16",1723],["11-23",1830],["11-30",2729],["12-07",930]]},
+"registration_app":{"k":"cat","n":29795,"nn":29795,"s":{"uniq":11,"top1":"ConbusloPre","top1_pct":59.2},"b":[["ConbusloPre",17627],["ConbusloPre_ios",8671],["prestamoLumina_ios",1389],["spicaCreditos_ios",1088],["mxOffline01",631],["mxOffline02",166],["spicaCreditos",161],["mxOffline03",25],["prestamoLumina",20],["mxOffline04",11],["mxOffline05",6]]},
+"registration_platform":{"k":"cat","n":29795,"nn":29795,"s":{"uniq":3,"top1":"Android","top1_pct":62.4},"b":[["Android",18589],["iOS",11175],["移动网页",31]]},
+"registration_channel":{"k":"cat","n":29795,"nn":29795,"s":{"uniq":3,"top1":"-1","top1_pct":62.5},"b":[["-1",18612],["10030",10553],["-2",630]]},
+"snapshot_user_level":{"k":"cat","n":29795,"nn":9477,"s":{"uniq":2,"top1":"A","top1_pct":88.2},"b":[["A",8359],["Z",1118]]},
+"snapshot_account_status":{"k":"cat","n":29795,"nn":29795,"s":{"uniq":1,"top1":"正常","top1_pct":100.0},"b":[["正常",29795]]},
+"snapshot_same_phone_appearance_count":{"k":"num","mode":"discrete","n":29795,"nn":29795,"s":{"min":"0","p50":"0","p90":"3","max":"12","mean":"0.804","uniq":13},"b":[["0",18525],["1",5813],["2",2454],["3",1191],["4",747],["5",420],["6",289],["7",170],["8",90],["9",51],["10",30],["11",11],["12",4]]},
+"snapshot_same_phone_call_count":{"k":"num","mode":"hist","n":29795,"nn":29795,"s":{"min":"0","p50":"0","p90":"5","max":"38","mean":"1.35","uniq":38},"b":[["= 0",20411],["1~4",6277],["5~9",2192],["10~14",643],["15~19",195],["20~24",50],["25~29",13],["30~34",11],["35~40",3]]},
+"snapshot_same_phone_connected_count":{"k":"num","mode":"hist","n":29795,"nn":29795,"s":{"min":"0","p50":"0","p90":"3","max":"35","mean":"0.7465","uniq":26},"b":[["= 0",22489],["1",2623],["2~3",2576],["4~5",1082],["6~7",512],["8~9",240],["10~11",140],["12~13",66],[">14",67]]},
+"snapshot_first_list_at":{"k":"date","gran":"week","n":29795,"nn":11270,"s":{"min":"2026-07-23","max":"2026-12-09","days":140},"b":[["07-20",50],["07-27",49],["08-03",59],["08-10",110],["08-17",363],["08-24",254],["08-31",456],["09-07",703],["09-14",690],["09-21",742],["09-28",1039],["10-05",897],["10-12",1029],["10-19",1044],["10-26",872],["11-02",659],["11-09",603],["11-16",622],["11-23",573],["11-30",390],["12-07",66]]},
+"snapshot_latest_list_at":{"k":"date","gran":"week","n":29795,"nn":11270,"s":{"min":"2026-07-23","max":"2026-12-09","days":140},"b":[["07-20",35],["07-27",28],["08-03",34],["08-10",40],["08-17",118],["08-24",87],["08-31",122],["09-07",306],["09-14",442],["09-21",347],["09-28",700],["10-05",881],["10-12",911],["10-19",925],["10-26",921],["11-02",908],["11-09",806],["11-16",959],["11-23",991],["11-30",1222],["12-07",487]]}
+}}}</script>
+<script>
+'use strict';
+const RAW = JSON.parse(document.getElementById('lineage-data').textContent);
+const DATA = {
+sources: RAW.sources,
+tables: Object.fromEntries(Object.entries(RAW.tables).map(([k, t]) => [k, {
+...t,
+fields: t.fields.map(x => ({
+f: x[0], l: x[1], g: RAW.G[x[2]], t: RAW.T[x[3]], m: x[4], mr: x[5], c: x[6],
+s: Object.fromEntries(Object.entries(x[7]).map(([si, cols]) => [RAW.S[Number(si)], cols.map(ci => RAW.C[ci])])),
+r: x[8], ln: x[9], dl: x[10], e: x[11],
+st: (RAW.stats && RAW.stats[k] && RAW.stats[k][x[0]]) || null
+}))
+}]))
+};
+const TBL_KEYS = ['install', 'order', 'verify_dim', 'verify_event', 'user'];
+const DWS_BY_NAME = Object.fromEntries(TBL_KEYS.map(k => [DATA.tables[k].name, k]));
+const TOTAL_PROFILED = TBL_KEYS.reduce((acc, k) => acc + DATA.tables[k].fields.filter(f => !!f.st).length, 0);
+const el = id => document.getElementById(id);
+const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const FIELD_MAP = {};        // "tableName.fieldName" -> { tKey, field }
+const DOWNSTREAM_MAP = {};   // "tableName.fieldName" -> [{ tKey, tName, tTitle, field, label, mr }]
+const SRC_USAGE_MAP = {};    // "sourceTableName" -> { tKey -> Set(fieldName) }
+for (const k of TBL_KEYS) {
+const t = DATA.tables[k];
+for (const f of t.fields) {
+const fq = `${t.name}.${f.f}`;
+FIELD_MAP[fq] = { tKey: k, field: f };
+for (const [srcTbl, cols] of Object.entries(f.s)) {
+if (!SRC_USAGE_MAP[srcTbl]) SRC_USAGE_MAP[srcTbl] = {};
+if (!SRC_USAGE_MAP[srcTbl][k]) SRC_USAGE_MAP[srcTbl][k] = [];
+SRC_USAGE_MAP[srcTbl][k].push(f.f);
+if (DWS_BY_NAME[srcTbl]) {
+for (const col of cols) {
+const upFq = `${srcTbl}.${col}`;
+if (!DOWNSTREAM_MAP[upFq]) DOWNSTREAM_MAP[upFq] = [];
+DOWNSTREAM_MAP[upFq].push({
+tKey: k, tName: t.name, tTitle: t.title, field: f.f, label: f.l, mr: f.mr
+});
+}
+}
+}
+}
+}
+const BASE_SOURCES = Object.keys(DATA.sources).filter(s => s !== '参数' && !DWS_BY_NAME[s]);
+const state = {
+page: 'overview',
+highlightField: null,
+upTable: 'order',
+hoverNode: null,
+selectedBaseSrc: null,
+viewMode: 'lineage',
+filterGroup: '',
+filterMethod: '',
+filterSource: '',
+filterDist: '',
+search: '',
+openSet: new Set()
+};
+function parseHash() {
+const raw = decodeURIComponent((location.hash || '#overview').slice(1));
+const [pg, fld] = raw.split('/');
+if (TBL_KEYS.includes(pg)) {
+state.page = pg;
+state.highlightField = fld || null;
+} else {
+state.page = 'overview';
+state.highlightField = null;
+}
+}
+function navigate(page, field = null, sourceFilter = '', viewMode = null) {
+state.filterGroup = '';
+state.filterMethod = '';
+state.filterSource = sourceFilter || '';
+state.filterDist = '';
+state.search = '';
+state.viewMode = viewMode || 'lineage';
+state.openSet = new Set();
+if (field) state.openSet.add(field);
+const hash = field ? `#${page}/${encodeURIComponent(field)}` : `#${page}`;
+if (location.hash === hash) {
+state.page = page;
+state.highlightField = field;
+render();
+} else {
+location.hash = hash;
+}
+}
+function countMethods(fields) {
+const direct = fields.filter(f => f.m === 0).length;
+return { direct, derived: fields.length - direct };
+}
+function renderNav() {
+const nav = el('nav');
+const item = (key, title, sub, badge) => {
+const active = state.page === key;
+const cls = active
+? 'bg-[var(--primary)] text-[var(--primary-foreground)] border-transparent font-semibold'
+: 'bg-[var(--card)] lg:bg-transparent text-[var(--foreground)] border-[var(--card-border)] lg:border-transparent hover:bg-[var(--content)]';
+return `<button type="button" data-nav="${key}" class="flex items-center justify-between gap-2 px-3 py-2 rounded-lg border text-left text-xs transition-colors shrink-0 lg:w-full ${cls}">
+<span class="min-w-0 truncate">${esc(title)}${sub ? `<span class="hidden lg:block text-xs opacity-75 font-mono truncate">${esc(sub)}</span>` : ''}</span>
+<span class="px-1.5 py-0.5 rounded font-mono text-xs ${active ? 'bg-[var(--background)]/20' : 'bg-[var(--content)] text-[var(--muted-foreground)]'}">${esc(badge)}</span>
+</button>`;
+};
+nav.innerHTML = `
+<div class="hidden lg:block px-2 pt-1 pb-1 text-xs font-semibold text-[var(--muted-foreground)]">全局图谱</div>
+${item('overview', '关系总览', '5 表 · 202 字段', '总览')}
+<div class="hidden lg:block px-2 pt-3 pb-1 text-xs font-semibold text-[var(--muted-foreground)]">DWS 宽表明细</div>
+${TBL_KEYS.map(k => {
+const t = DATA.tables[k];
+return item(k, t.title, t.name, t.fields.length);
+}).join('')}
+`;
+}
+function renderGlobalLineageSvg() {
+const leftX = 18, colW = 248, rowH = 34, gapY = 7, topY = 44;
+const baseNodes = BASE_SOURCES.map((s, i) => ({
+id: s,
+title: DATA.sources[s][0],
+layer: DATA.sources[s][1],
+x: leftX,
+y: topY + i * (rowH + gapY),
+w: colW,
+h: rowH
+}));
+const baseMap = Object.fromEntries(baseNodes.map(n => [n.id, n]));
+const dwsNodes = {
+install:      { id: 'install',      x: 420, y: 120, w: 265, h: 78 },
+order:        { id: 'order',        x: 785, y: 80,  w: 295, h: 86 },
+verify_dim:   { id: 'verify_dim',   x: 420, y: 315, w: 265, h: 78 },
+verify_event: { id: 'verify_event', x: 785, y: 285, w: 295, h: 86 },
+user:         { id: 'user',         x: 785, y: 475, w: 295, h: 82 },
+};
+const dwsEdges = [
+{ from: 'install', to: 'order', kind: 'load', label: 'root_order_key (FAILIF)', d: 'M685 152 C735 152 735 123 785 123' },
+{ from: 'order', to: 'verify_event', kind: 'load', label: 'application_id (FAILIF)', d: 'M932 166 L932 285' },
+{ from: 'verify_dim', to: 'verify_event', kind: 'analysis', label: 'application_id', d: 'M685 354 C735 354 735 330 785 330' },
+{ from: 'user', to: 'verify_event', kind: 'analysis', label: 'user_id', d: 'M960 475 L960 371' },
+{ from: 'verify_event', to: 'install', kind: 'analysis', label: '展开 root_order_keys', d: 'M785 305 C715 265 615 245 552 198' },
+];
+const baseEdges = [];
+for (const s of BASE_SOURCES) {
+const bn = baseMap[s];
+const usedBy = Object.keys(SRC_USAGE_MAP[s] || {});
+for (const dk of usedBy) {
+const dn = dwsNodes[dk];
+const sy = bn.y + bn.h / 2;
+const sx = bn.x + bn.w;
+const tx = dn.x;
+const ty = dn.y + dn.h / 2;
+const mx = sx + (tx - sx) * 0.48;
+baseEdges.push({
+from: s, to: dk, kind: 'source',
+d: `M${sx} ${sy} C${mx} ${sy} ${mx} ${ty} ${tx} ${ty}`,
+cnt: SRC_USAGE_MAP[s][dk].length
+});
+}
+}
+const hNode = state.hoverNode;
+const isEdgeActive = (from, to) => !hNode || hNode === from || hNode === to;
+const activeNeighborSet = new Set();
+if (hNode) {
+activeNeighborSet.add(hNode);
+for (const e of [...baseEdges, ...dwsEdges]) {
+if (e.from === hNode) activeNeighborSet.add(e.to);
+if (e.to === hNode) activeNeighborSet.add(e.from);
+}
+}
+return `<svg id="global-svg" viewBox="0 0 1110 615" class="w-full min-w-[780px] h-auto select-none" role="img" aria-label="ODS/DIM/DWD 到 5 张 DWS 表的血缘图">
+<defs>
+<marker id="arr-load" viewBox="0 0 10 8" refX="8" refY="4" markerWidth="7" markerHeight="7" orient="auto">
+<path d="M0 0L10 4L0 8Z" fill="var(--primary)"/>
+</marker>
+<marker id="arr-analysis" viewBox="0 0 10 8" refX="8" refY="4" markerWidth="7" markerHeight="7" orient="auto">
+<path d="M0 0L10 4L0 8Z" fill="var(--chart-2)"/>
+</marker>
+<marker id="arr-src" viewBox="0 0 10 8" refX="8" refY="4" markerWidth="6" markerHeight="6" orient="auto">
+<path d="M0 0L10 4L0 8Z" fill="var(--muted-foreground)"/>
+</marker>
+</defs>
+<!-- Layer Headers -->
+<text x="18" y="24" font-size="12" font-weight="700" fill="var(--muted-foreground)">源表层（14 张 ODS / DIM / DWD）</text>
+<text x="420" y="24" font-size="12" font-weight="700" fill="var(--muted-foreground)">中间明细层 &amp; 并行维度层</text>
+<text x="785" y="24" font-size="12" font-weight="700" fill="var(--muted-foreground)">宽表汇聚层 &amp; 用户维度</text>
+<!-- Source -> DWS edges -->
+<g>
+${baseEdges.map(e => {
+const active = isEdgeActive(e.from, e.to);
+const stroke = active && hNode ? 'var(--primary)' : 'var(--border)';
+const op = hNode ? (active ? '0.95' : '0.12') : '0.65';
+const sw = active && hNode ? '2' : '1.2';
+return `<path d="${e.d}" fill="none" stroke="${stroke}" stroke-width="${sw}" opacity="${op}" ${active && hNode ? 'marker-end="url(#arr-src)"' : ''}/>`;
+}).join('')}
+</g>
+<!-- DWS <-> DWS edges -->
+<g>
+${dwsEdges.map((e, i) => {
+const active = isEdgeActive(e.from, e.to);
+const isLoad = e.kind === 'load';
+const color = isLoad ? 'var(--primary)' : 'var(--chart-2)';
+const op = hNode ? (active ? '1' : '0.15') : '0.92';
+const labelPos = [
+{ x: 735, y: 66, anchor: 'middle' },
+{ x: 942, y: 230 },
+{ x: 735, y: 384, anchor: 'middle' },
+{ x: 970, y: 428 },
+{ x: 632, y: 238 },
+][i];
+return `<g opacity="${op}">
+<path d="${e.d}" fill="none" stroke="${color}" stroke-width="${isLoad ? 2.4 : 1.8}" ${isLoad ? '' : 'stroke-dasharray="6 4"'} marker-end="url(#arr-${e.kind})"/>
+<text x="${labelPos.x}" y="${labelPos.y}" text-anchor="${labelPos.anchor || 'start'}" font-size="12" font-weight="600" fill="${color}" paint-order="stroke" stroke="var(--card)" stroke-width="5">${esc(e.label)}</text>
+</g>`;
+}).join('')}
+</g>
+<!-- Base Source Nodes -->
+<g>
+${baseNodes.map(n => {
+const active = !hNode || activeNeighborSet.has(n.id);
+const selected = state.selectedBaseSrc === n.id;
+const badgeFill = n.layer === 'ods' ? 'var(--warning)' : (n.layer === 'dim' ? 'var(--chart-3)' : 'var(--chart-2)');
+return `<g class="cursor-pointer" data-base-node="${n.id}" opacity="${active ? '1' : '0.28'}">
+<rect x="${n.x}" y="${n.y}" width="${n.w}" height="${n.h}" rx="7" fill="var(--content)" stroke="${selected || (hNode === n.id) ? 'var(--primary)' : 'var(--border)'}" stroke-width="${selected || (hNode === n.id) ? 2 : 1}"/>
+<rect x="${n.x + 8}" y="${n.y + 8}" width="32" height="18" rx="4" fill="${badgeFill}" opacity="0.18"/>
+<text x="${n.x + 24}" y="${n.y + 21}" text-anchor="middle" font-size="12" font-weight="700" fill="${badgeFill}">${n.layer.toUpperCase()}</text>
+<text x="${n.x + 48}" y="${n.y + 21}" font-size="12" font-weight="600" fill="var(--foreground)">${esc(n.title)}</text>
+</g>`;
+}).join('')}
+</g>
+<!-- DWS Table Nodes -->
+<g>
+${TBL_KEYS.map(k => {
+const n = dwsNodes[k], t = DATA.tables[k], m = countMethods(t.fields);
+const active = !hNode || activeNeighborSet.has(k);
+const hovered = hNode === k;
+return `<g class="cursor-pointer" data-dws-node="${k}" opacity="${active ? '1' : '0.28'}">
+<rect x="${n.x}" y="${n.y}" width="${n.w}" height="${n.h}" rx="10" fill="var(--card)" stroke="${hovered ? 'var(--primary)' : 'var(--card-border)'}" stroke-width="${hovered ? 2.5 : 1.5}"/>
+<rect x="${n.x}" y="${n.y}" width="6" height="${n.h}" rx="3" fill="var(--primary)"/>
+<text x="${n.x + 16}" y="${n.y + 24}" font-size="14" font-weight="700" fill="var(--foreground)">${esc(t.title)}</text>
+<text x="${n.x + 16}" y="${n.y + 44}" font-size="12" font-family="monospace" fill="var(--muted-foreground)">${esc(t.name)}</text>
+<text x="${n.x + 16}" y="${n.y + 65}" font-size="12" fill="var(--primary)">${t.fields.length} 字段（直接 ${m.direct} / 加工 ${m.derived}）· ${t.rows} 行</text>
+</g>`;
+}).join('')}
+</g>
+</svg>`;
+}
+function renderBaseSrcDrawer() {
+if (!state.selectedBaseSrc) return '';
+const s = state.selectedBaseSrc;
+const [title, layer] = DATA.sources[s];
+const usage = SRC_USAGE_MAP[s] || {};
+return `<div class="mt-3 p-3.5 rounded-lg border border-[var(--primary)] bg-[var(--content)] space-y-2">
+<div class="flex items-center justify-between gap-2 flex-wrap">
+<div class="flex items-center gap-2">
+<span class="px-2 py-0.5 rounded text-xs font-mono font-semibold bg-[var(--primary)] text-[var(--primary-foreground)]">${layer.toUpperCase()}</span>
+<strong class="text-sm">${esc(title)}</strong>
+<code class="text-xs text-[var(--muted-foreground)] font-mono">mxg.${esc(s)}</code>
+</div>
+<button id="clear-base-src" type="button" class="text-xs px-2 py-1 rounded border border-[var(--border)] bg-[var(--card)] hover:border-[var(--primary)]">收起</button>
+</div>
+<div class="flex flex-wrap gap-2">
+${Object.entries(usage).map(([dk, cols]) => {
+const t = DATA.tables[dk];
+return `<button type="button" data-jump-src="${dk}|${esc(s)}" class="px-2.5 py-1.5 rounded-md border border-[var(--border)] bg-[var(--card)] hover:border-[var(--primary)] text-xs text-left">
+<span class="font-semibold text-[var(--foreground)]">${esc(t.title)}</span>
+<span class="text-[var(--primary)] font-mono ml-1">${cols.length} 个字段 ↗</span>
+</button>`;
+}).join('')}
+</div>
+</div>`;
+}
+function renderDirectUpstreamBox(tKey) {
+const t = DATA.tables[tKey];
+const counts = {};
+for (const f of t.fields) {
+for (const s of Object.keys(f.s)) {
+counts[s] = (counts[s] || 0) + 1;
+}
+}
+const srcs = Object.entries(counts).sort((a, b) => {
+const aDws = DWS_BY_NAME[a[0]] ? 0 : 1;
+const bDws = DWS_BY_NAME[b[0]] ? 0 : 1;
+return aDws - bDws || b[1] - a[1];
+});
+return `<div class="grid grid-cols-1 md:grid-cols-[1fr_auto_1fr] gap-3 items-center">
+<div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+${srcs.map(([s, cnt]) => {
+const meta = DATA.sources[s] || [s, 'dwd'];
+const isDws = !!DWS_BY_NAME[s];
+return `<button type="button" data-filter-from-up="${tKey}|${esc(s)}"
+class="text-left p-2.5 rounded-lg border ${isDws ? 'border-[var(--primary)] bg-[var(--card)]' : 'border-[var(--card-border)] bg-[var(--content)]'} hover:border-[var(--primary)] transition-colors">
+<div class="flex items-center justify-between gap-2">
+<span class="text-xs font-semibold truncate">${isDws ? '★ DWS · ' : ''}${esc(meta[0])}</span>
+<span class="text-xs font-mono px-1.5 py-0.5 rounded bg-[var(--secondary)] text-[var(--secondary-foreground)]">${cnt} 列</span>
+</div>
+<code class="block text-xs font-mono text-[var(--muted-foreground)] truncate mt-0.5">${s === '参数' ? '${bizdate}' : 'mxg.' + esc(s)}</code>
+</button>`;
+}).join('')}
+</div>
+<div class="hidden md:flex items-center justify-center px-2 text-[var(--primary)] font-bold text-lg">→</div>
+<div class="p-4 rounded-xl border-2 border-[var(--primary)] bg-[var(--content)]">
+<div class="text-xs font-semibold text-[var(--primary)]">${esc(t.layer)}</div>
+<div class="text-base font-bold mt-1">${esc(t.title)}</div>
+<code class="block text-xs font-mono text-[var(--muted-foreground)] mt-0.5">mxg.${esc(t.name)}</code>
+<div class="text-xs text-[var(--muted-foreground)] mt-2">${esc(t.grain)} · 主键 <code class="font-mono text-[var(--foreground)]">${esc(t.pk)}</code></div>
+<button type="button" data-nav="${tKey}" class="mt-3 px-3 py-1 rounded-md bg-[var(--primary)] text-[var(--primary-foreground)] text-xs font-medium">查看全部 ${t.fields.length} 个字段 →</button>
+</div>
+</div>`;
+}
+function fmtCount(n) {
+if (n >= 1000000) return (n / 1000000).toFixed(1) + 'M';
+if (n >= 10000) return (n / 1000).toFixed(1) + 'k';
+if (n >= 1000) return (n / 1000).toFixed(1).replace(/\.0$/, '') + 'k';
+return String(n);
+}
+function distMeta(st) {
+if (!st) return null;
+if (st.k === 'cat') return { label: '枚举分布', short: '枚举', color: 'var(--chart-2)' };
+if (st.k === 'num') return { label: st.mode === 'discrete' ? '数值分布(离散)' : '数值分布(分箱)', short: '数值', color: 'var(--chart-1)' };
+const gMap = { day: '按日', week: '按周', month: '按月' };
+return { label: `日期分布(${gMap[st.gran] || '时间'})`, short: '日期', color: 'var(--chart-3)' };
+}
+function renderDistBadge(st) {
+const dm = distMeta(st);
+if (!dm) return '';
+return `<span class="px-1.5 py-0.5 rounded text-xs font-medium border border-[var(--card-border)] bg-[var(--content)] shrink-0" style="color:${dm.color}">${dm.short}</span>`;
+}
+function renderDistChart(st, opts = {}) {
+if (!st || !st.b || !st.b.length) return '';
+const dm = distMeta(st);
+const compact = !!opts.compact;
+const nnPct = st.n ? (st.nn * 100 / st.n).toFixed(1) : '0.0';
+const nullCnt = Math.max(0, st.n - st.nn);
+const maxVal = Math.max(...st.b.map(x => x[1]), 1);
+let statChips = [];
+if (st.k === 'cat') {
+statChips = [`基数 ${st.s.uniq}`, `Top1 ${esc(st.s.top1)} (${st.s.top1_pct}%)`];
+} else if (st.k === 'num') {
+statChips = [`最小 ${esc(st.s.min)}`, `P50 ${esc(st.s.p50)}`, `P90 ${esc(st.s.p90)}`, `均值 ${esc(st.s.mean)}`, `最大 ${esc(st.s.max)}`];
+} else {
+statChips = [`${esc(st.s.min)} ~ ${esc(st.s.max)}`, `跨度 ${st.s.days} 天`];
+}
+const defaultReadout = nullCnt > 0
+? `非空 ${st.nn.toLocaleString()} (${nnPct}%) · 缺失 ${nullCnt.toLocaleString()} (${(nullCnt * 100 / st.n).toFixed(1)}%)`
+: `非空 ${st.nn.toLocaleString()} / ${st.n.toLocaleString()} (100.0%)`;
+let chartHtml = '';
+if (st.b.length === 1) {
+const [lbl, cnt] = st.b[0];
+const pct = st.nn ? (cnt * 100 / st.nn).toFixed(1) : '100.0';
+chartHtml = `<div class="space-y-1.5 pt-1">
+<div class="grid grid-cols-[minmax(80px,36%)_1fr_auto] items-center gap-2 text-xs" data-dist-bar="${esc(lbl)}|${cnt}|${st.nn}|${st.n}">
+<span class="font-mono truncate text-[var(--foreground)]" title="${esc(lbl)}">${esc(lbl)}</span>
+<div class="h-5 rounded bg-[var(--background)] overflow-hidden border border-[var(--card-border)]">
+<div class="h-full rounded transition-opacity" style="width:100%;background:${dm.color};opacity:0.86"></div>
+</div>
+<span class="font-mono tabular-nums text-[var(--muted-foreground)] whitespace-nowrap">${cnt.toLocaleString()} (${pct}%)</span>
+</div>
+</div>`;
+} else if (st.k === 'cat') {
+const rows = compact ? st.b.slice(0, 7) : st.b;
+chartHtml = `<div class="space-y-1.5 pt-1">
+${rows.map(([lbl, cnt]) => {
+const wPct = Math.max(1.2, (cnt * 100 / maxVal)).toFixed(2);
+const share = st.nn ? (cnt * 100 / st.nn).toFixed(1) : '0.0';
+return `<div class="grid grid-cols-[minmax(84px,34%)_1fr_auto] items-center gap-2 text-xs cursor-pointer group" data-dist-bar="${esc(lbl)}|${cnt}|${st.nn}|${st.n}">
+<span class="truncate text-[var(--foreground)] group-hover:text-[var(--primary)] transition-colors" title="${esc(lbl)}">${esc(lbl)}</span>
+<div class="h-5 rounded bg-[var(--background)] overflow-hidden border border-[var(--card-border)]">
+<div class="h-full rounded transition-opacity group-hover:opacity-100" style="width:${wPct}%;background:${dm.color};opacity:0.85"></div>
+</div>
+<span class="font-mono tabular-nums text-[var(--muted-foreground)] whitespace-nowrap">${cnt.toLocaleString()} <span class="opacity-75">(${share}%)</span></span>
+</div>`;
+}).join('')}
+${compact && st.b.length > 7 ? `<div class="text-xs text-[var(--muted-foreground)]">共 ${st.b.length} 个分组，点击查看完整分布…</div>` : ''}
+</div>`;
+} else {
+const bars = st.b;
+const W = 600, H = compact ? 154 : 182;
+const padL = 46, padR = 12, padT = 22, padB = 34;
+const plotW = W - padL - padR, plotH = H - padT - padB;
+const slotW = plotW / bars.length;
+const barW = Math.max(6, Math.min(44, slotW * 0.72));
+const maxLabels = compact ? 5 : 7;
+const labelStep = Math.max(1, Math.ceil(bars.length / maxLabels));
+const showAllTop = bars.length <= 7;
+const peakIdx = bars.reduce((best, cur, idx) => cur[1] > bars[best][1] ? idx : best, 0);
+const yTicks = [0, Math.round(maxVal / 2), maxVal];
+const gridSvg = yTicks.map(v => {
+const y = (padT + plotH - (v / maxVal) * plotH).toFixed(1);
+return `<line x1="${padL}" y1="${y}" x2="${W - padR}" y2="${y}" stroke="var(--border)" stroke-width="1" ${v === 0 ? '' : 'stroke-dasharray="3 3" opacity="0.6"'}/>
+<text x="${padL - 6}" y="${Number(y) + 4}" text-anchor="end" font-size="12" fill="var(--muted-foreground)" font-family="monospace">${fmtCount(v)}</text>`;
+}).join('');
+const barsSvg = bars.map(([lbl, cnt], idx) => {
+const cx = padL + idx * slotW + slotW / 2;
+const x = (cx - barW / 2).toFixed(1);
+const rawH = (cnt / maxVal) * plotH;
+const bh = cnt > 0 ? Math.max(2.5, rawH) : 0;
+const y = (padT + plotH - bh).toFixed(1);
+const share = st.nn ? (cnt * 100 / st.nn).toFixed(1) : '0.0';
+const showX = idx === 0 || idx === bars.length - 1 || (idx % labelStep === 0 && (bars.length - 1 - idx) >= Math.ceil(labelStep / 2));
+const showTop = cnt > 0 && (showAllTop || idx === peakIdx);
+const shortLbl = lbl.length > 10 ? lbl.slice(0, 9) + '…' : lbl;
+return `<g class="cursor-pointer" data-dist-bar="${esc(lbl)}|${cnt}|${st.nn}|${st.n}">
+<title>${esc(lbl)}: ${cnt.toLocaleString()} 行 (${share}%)</title>
+<rect x="${(padL + idx * slotW).toFixed(1)}" y="${padT}" width="${slotW.toFixed(1)}" height="${plotH}" fill="transparent"/>
+${bh > 0 ? `<rect x="${x}" y="${y}" width="${barW.toFixed(1)}" height="${bh.toFixed(1)}" rx="3" fill="${dm.color}" opacity="0.86" class="hover:opacity-100 transition-opacity"/>` : ''}
+${showTop ? `<text x="${cx.toFixed(1)}" y="${Math.max(13, Number(y) - 5).toFixed(1)}" text-anchor="middle" font-size="12" font-family="monospace" fill="var(--foreground)">${fmtCount(cnt)}</text>` : ''}
+${showX ? `<text x="${cx.toFixed(1)}" y="${H - 10}" text-anchor="middle" font-size="12" font-family="monospace" fill="var(--muted-foreground)">${esc(shortLbl)}</text>` : ''}
+</g>`;
+}).join('');
+chartHtml = `<div class="w-full overflow-x-auto pt-1">
+<svg viewBox="0 0 ${W} ${H}" class="w-full min-w-[300px] h-auto select-none" role="img" aria-label="${dm.label}柱状图">
+${gridSvg}
+${barsSvg}
+</svg>
+</div>`;
+}
+return `<div class="p-3 rounded-lg border border-[var(--card-border)] bg-[var(--content)] space-y-2" data-dist-box="1" data-dist-default="${esc(defaultReadout)}">
+<div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+<div class="flex flex-wrap items-center gap-1.5">
+<span class="px-1.5 py-0.5 rounded font-semibold bg-[var(--card)] border border-[var(--card-border)]" style="color:${dm.color}">${dm.label}</span>
+${statChips.map(c => `<span class="px-1.5 py-0.5 rounded bg-[var(--card)] border border-[var(--card-border)] font-mono text-[var(--muted-foreground)]">${c}</span>`).join('')}
+</div>
+<span class="font-mono text-[var(--foreground)] tabular-nums" data-dist-readout="1">${esc(defaultReadout)}</span>
+</div>
+${chartHtml}
+</div>`;
+}
+function renderOverview() {
+const allFields = TBL_KEYS.flatMap(k => DATA.tables[k].fields);
+const totals = countMethods(allFields);
+const featured = [
+['verify_event', 'application_status'],
+['verify_event', 'application_created_at'],
+['verify_event', 'plan_model_a_score_at_snapshot'],
+['order', 'contract_amount'],
+['install', 'repayment_stage'],
+['order', 'max_days_past_due'],
+];
+return `
+<section class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+<div class="p-4 rounded-xl border border-[var(--border)] bg-[var(--card)]">
+<div class="text-xs text-[var(--muted-foreground)]">DWS 核心表数</div>
+<div class="text-2xl font-bold mt-1">5 <span class="text-xs font-normal text-[var(--muted-foreground)]">张已验证上线</span></div>
+</div>
+<div class="p-4 rounded-xl border border-[var(--border)] bg-[var(--card)]">
+<div class="text-xs text-[var(--muted-foreground)]">全量字段 / 分布统计</div>
+<div class="text-2xl font-bold mt-1">${allFields.length} <span class="text-xs font-normal text-[var(--muted-foreground)]">直接 ${totals.direct} · 加工 ${totals.derived} · ${TOTAL_PROFILED} 分布图</span></div>
+</div>
+<div class="p-4 rounded-xl border border-[var(--border)] bg-[var(--card)]">
+<div class="text-xs text-[var(--muted-foreground)]">上游源表 / DWS 跨跳</div>
+<div class="text-2xl font-bold mt-1">${BASE_SOURCES.length} <span class="text-xs font-normal text-[var(--muted-foreground)]">底表 · 2 条装载链路</span></div>
+</div>
+<div class="p-4 rounded-xl border border-[var(--border)] bg-[var(--card)]">
+<div class="text-xs text-[var(--muted-foreground)]">现网观测日</div>
+<div class="text-2xl font-bold font-mono mt-1">2026-12-09</div>
+</div>
+</section>
+<section class="p-4 sm:p-5 rounded-xl border border-[var(--border)] bg-[var(--card)] space-y-3">
+<div class="flex flex-wrap items-center justify-between gap-2">
+<div>
+<h2 class="text-base font-semibold">全链路表级血缘关系图</h2>
+<p class="text-xs text-[var(--muted-foreground)]">悬停节点高亮上下游连线；点击左侧源表看引用分布，点击右侧 DWS 节点进入字段血缘与分布图览。</p>
+</div>
+<div class="flex flex-wrap items-center gap-4 text-xs text-[var(--muted-foreground)]">
+<span class="inline-flex items-center gap-1.5"><span class="w-5 border-t-2 border-[var(--primary)]"></span>装载依赖 (Load)</span>
+<span class="inline-flex items-center gap-1.5"><span class="w-5 border-t-2 border-dashed border-[var(--chart-2)]"></span>分析关联 (Join)</span>
+</div>
+</div>
+<div id="global-svg-wrap" class="overflow-x-auto pb-2">${renderGlobalLineageSvg()}</div>
+${renderBaseSrcDrawer()}
+</section>
+<section class="p-4 sm:p-5 rounded-xl border border-[var(--border)] bg-[var(--card)] space-y-3">
+<div class="flex flex-wrap items-center justify-between gap-2">
+<div>
+<h2 class="text-base font-semibold">核心业务变量分布速览</h2>
+<p class="text-xs text-[var(--muted-foreground)]">基于现网 mxg (dt=2026-12-09) 全量统计，覆盖枚举、数值与日期三类变量；悬停柱条看精确值，进入各表可切换「分布图览」查看全部 ${TOTAL_PROFILED} 个统计字段。</p>
+</div>
+</div>
+<div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
+${featured.map(([tk, fn]) => {
+const t = DATA.tables[tk];
+const f = t.fields.find(x => x.f === fn);
+if (!f || !f.st) return '';
+return `<div class="p-3.5 rounded-xl border border-[var(--card-border)] bg-[var(--card)] space-y-2.5 flex flex-col justify-between">
+<div class="flex items-start justify-between gap-2">
+<div class="min-w-0">
+<div class="text-xs text-[var(--muted-foreground)] truncate">${esc(t.title)} · <code class="font-mono">${esc(f.f)}</code></div>
+<h3 class="text-sm font-semibold truncate">${esc(f.l)}</h3>
+</div>
+<div class="flex items-center gap-1.5 shrink-0">
+<button type="button" data-topo="${tk}|${esc(f.f)}" class="px-2 py-1 rounded border border-[var(--border)] bg-[var(--content)] hover:border-[var(--primary)] text-xs">拓扑</button>
+<button type="button" data-jump-field="${tk}|${esc(f.f)}" class="px-2 py-1 rounded border border-[var(--primary)]/40 bg-[var(--primary)]/10 text-[var(--primary)] hover:bg-[var(--primary)] hover:text-[var(--primary-foreground)] text-xs">血缘 ↗</button>
+</div>
+</div>
+${renderDistChart(f.st, { compact: true })}
+</div>`;
+}).join('')}
+</div>
+</section>
+<section class="p-4 sm:p-5 rounded-xl border border-[var(--border)] bg-[var(--card)] space-y-3">
+<div class="flex flex-wrap items-center justify-between gap-2">
+<div>
+<h2 class="text-base font-semibold">按目标表查看直接上游</h2>
+<p class="text-xs text-[var(--muted-foreground)]">点击任意上游卡片可直接跳转并筛出该源表参与生成的目标字段。</p>
+</div>
+<select id="overview-up-select" class="rounded-lg border border-[var(--border)] bg-[var(--content)] px-3 py-1.5 text-xs">
+${TBL_KEYS.map(k => `<option value="${k}" ${state.upTable === k ? 'selected' : ''}>${esc(DATA.tables[k].title)} (${DATA.tables[k].fields.length} 列)</option>`).join('')}
+</select>
+</div>
+<div id="overview-up-box">${renderDirectUpstreamBox(state.upTable)}</div>
+</section>
+<section class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
+${TBL_KEYS.map(k => {
+const t = DATA.tables[k], m = countMethods(t.fields);
+const distCnt = t.fields.filter(f => !!f.st).length;
+return `<div class="p-4 rounded-xl border border-[var(--border)] bg-[var(--card)] hover:border-[var(--primary)] transition-colors space-y-2 flex flex-col justify-between">
+<button type="button" data-nav="${k}" class="text-left space-y-2 w-full">
+<div class="flex items-center justify-between gap-2">
+<span class="text-xs font-medium text-[var(--primary)]">${esc(t.layer)}</span>
+<span class="text-xs font-mono px-2 py-0.5 rounded bg-[var(--content)] text-[var(--muted-foreground)]">${t.rows} 行</span>
+</div>
+<div>
+<h3 class="text-base font-semibold">${esc(t.title)}</h3>
+<code class="text-xs font-mono text-[var(--muted-foreground)]">mxg.${esc(t.name)}</code>
+</div>
+<p class="text-xs text-[var(--muted-foreground)] line-clamp-2">${esc(t.note)}</p>
+</button>
+<div class="flex items-center justify-between gap-2 text-xs pt-2 border-t border-[var(--card-border)]">
+<span class="font-mono text-[var(--muted-foreground)] truncate">PK: ${esc(t.pk)}</span>
+<div class="flex items-center gap-2 shrink-0">
+<span class="font-medium">${t.fields.length} 列</span>
+<button type="button" data-nav-dist="${k}" class="px-2 py-0.5 rounded border border-[var(--border)] bg-[var(--content)] hover:border-[var(--primary)] text-[var(--primary)] font-medium">${distCnt} 分布图 →</button>
+</div>
+</div>
+</div>`;
+}).join('')}
+</section>
+`;
+}
+function renderFieldCard(t, f) {
+const isOpen = state.openSet.has(f.f);
+const fq = `${t.name}.${f.f}`;
+const downs = DOWNSTREAM_MAP[fq] || [];
+const methodBadge = f.m === 0
+? '<span class="px-2 py-0.5 rounded text-xs font-medium bg-[var(--success)]/15 text-[var(--success)] shrink-0">直接取值</span>'
+: '<span class="px-2 py-0.5 rounded text-xs font-medium bg-[var(--warning)]/15 text-[var(--warning)] shrink-0">二次加工</span>';
+const srcCards = Object.entries(f.s).map(([srcTbl, cols]) => {
+const upKey = DWS_BY_NAME[srcTbl];
+const meta = DATA.sources[srcTbl] || [srcTbl, 'dwd'];
+const borderCls = upKey ? 'border-[var(--primary)] bg-[var(--card)]' : 'border-[var(--card-border)] bg-[var(--content)]';
+const colChips = cols.map(col => {
+if (upKey && FIELD_MAP[`${srcTbl}.${col}`]) {
+return `<button type="button" data-jump-field="${upKey}|${esc(col)}" title="跳转追溯 ${esc(meta[0])} 的 ${esc(col)}"
+class="px-1.5 py-0.5 rounded text-xs font-mono bg-[var(--primary)]/15 text-[var(--primary)] hover:bg-[var(--primary)] hover:text-[var(--primary-foreground)] transition-colors">${esc(col)} ↗</button>`;
+}
+return `<code class="px-1.5 py-0.5 rounded text-xs font-mono bg-[var(--background)] border border-[var(--card-border)] text-[var(--foreground)]">${esc(col)}</code>`;
+}).join('');
+return `<div class="p-2.5 rounded-lg border ${borderCls}">
+<div class="flex items-center justify-between gap-2">
+<span class="text-xs font-semibold text-[var(--foreground)]">${upKey ? '★ ' : ''}${esc(meta[0])}</span>
+<span class="text-xs font-mono text-[var(--muted-foreground)]">${srcTbl === '参数' ? 'param' : esc(srcTbl)}</span>
+</div>
+<div class="flex flex-wrap gap-1.5 mt-1.5">${colChips}</div>
+</div>`;
+}).join('');
+const downBlock = downs.length
+? `<div class="pt-2 border-t border-[var(--card-border)] flex flex-wrap items-center gap-2">
+<span class="text-xs font-semibold text-[var(--muted-foreground)]">下游被引用 (${downs.length}):</span>
+${downs.map(d => `<button type="button" data-jump-field="${d.tKey}|${esc(d.field)}"
+class="px-2 py-0.5 rounded text-xs font-mono border border-[var(--primary)]/40 bg-[var(--primary)]/10 text-[var(--primary)] hover:bg-[var(--primary)] hover:text-[var(--primary-foreground)] transition-colors">
+${esc(d.tTitle)}.${esc(d.field)} ↘
+</button>`).join('')}
+</div>`
+: '';
+return `<details class="field-card rounded-xl border ${state.highlightField === f.f ? 'border-[var(--primary)] ring-1 ring-[var(--primary)]' : 'border-[var(--border)]'} bg-[var(--card)]" data-fname="${esc(f.f)}" ${isOpen ? 'open' : ''}>
+<summary class="flex flex-wrap items-center gap-2 px-3.5 py-2.5 cursor-pointer list-none select-none hover:bg-[var(--content)]/60 rounded-xl">
+<span class="text-xs text-[var(--primary)] font-mono">${isOpen ? '▾' : '▸'}</span>
+${methodBadge}
+${renderDistBadge(f.st)}
+<strong class="text-sm font-semibold">${esc(f.l)}</strong>
+<code class="text-xs font-mono text-[var(--muted-foreground)] flex-1 min-w-[140px] truncate">${esc(f.f)}</code>
+${downs.length ? `<span class="px-2 py-0.5 rounded-full text-xs bg-[var(--primary)]/15 text-[var(--primary)] font-mono">下游 ×${downs.length}</span>` : ''}
+<span class="px-2 py-0.5 rounded text-xs font-mono bg-[var(--content)] text-[var(--muted-foreground)] border border-[var(--card-border)] max-w-[220px] truncate">${esc(f.t)}</span>
+<button type="button" data-topo="${t.key}|${esc(f.f)}" class="px-2.5 py-1 rounded-md border border-[var(--border)] bg-[var(--content)] hover:border-[var(--primary)] text-xs font-medium shrink-0">血缘拓扑</button>
+</summary>
+<div class="px-3.5 pb-3.5 pt-2 border-t border-[var(--card-border)] space-y-3">
+<div class="text-xs text-[var(--muted-foreground)]"><span class="font-semibold text-[var(--foreground)] mr-1.5">DDL 注释:</span>${esc(f.c)}</div>
+<div class="grid grid-cols-1 lg:grid-cols-[1.2fr_24px_1.1fr_24px_0.75fr] gap-2 items-center">
+<div class="space-y-1.5 min-w-0">${srcCards}</div>
+<div class="hidden lg:flex justify-center text-[var(--primary)] font-bold text-base">→</div>
+<div class="p-3 rounded-lg border border-[var(--card-border)] bg-[var(--content)] space-y-1.5 min-w-0">
+<div class="text-xs font-semibold text-[var(--foreground)]">${esc(f.mr)}</div>
+<p class="text-xs text-[var(--muted-foreground)] leading-relaxed">${esc(f.r)}</p>
+<div class="pt-1 text-xs font-mono text-[var(--muted-foreground)] break-all">
+<span class="px-1.5 py-0.5 rounded bg-[var(--card)] border border-[var(--card-border)] mr-1">建表.sql L${f.ln} (DDL L${f.dl})</span>
+${esc(f.e)}
+</div>
+</div>
+<div class="hidden lg:flex justify-center text-[var(--primary)] font-bold text-base">→</div>
+<div class="p-3 rounded-lg border border-[var(--primary)]/40 bg-[var(--primary)]/10 min-w-0">
+<div class="text-xs text-[var(--primary)] font-medium">${esc(t.title)} · 输出</div>
+<div class="text-sm font-bold mt-0.5">${esc(f.l)}</div>
+<code class="block text-xs font-mono text-[var(--foreground)] mt-0.5 break-all">${esc(f.f)}</code>
+</div>
+</div>
+${f.st ? renderDistChart(f.st) : ''}
+${downBlock}
+</div>
+</details>`;
+}
+function renderDistGalleryCard(t, f) {
+return `<div class="p-4 rounded-xl border border-[var(--border)] bg-[var(--card)] space-y-2.5 flex flex-col justify-between">
+<div class="flex items-start justify-between gap-2">
+<div class="min-w-0">
+<div class="flex items-center gap-1.5 flex-wrap">
+<span class="px-1.5 py-0.5 rounded text-xs bg-[var(--content)] border border-[var(--card-border)] text-[var(--muted-foreground)]">${esc(f.g)}</span>
+<code class="text-xs font-mono text-[var(--muted-foreground)] truncate">${esc(f.f)}</code>
+</div>
+<h3 class="text-sm font-semibold mt-1">${esc(f.l)}</h3>
+</div>
+<div class="flex items-center gap-1.5 shrink-0">
+<button type="button" data-topo="${t.key}|${esc(f.f)}" class="px-2 py-1 rounded border border-[var(--border)] bg-[var(--content)] hover:border-[var(--primary)] text-xs">拓扑</button>
+<button type="button" data-jump-field="${t.key}|${esc(f.f)}" class="px-2 py-1 rounded border border-[var(--primary)]/40 bg-[var(--primary)]/10 text-[var(--primary)] hover:bg-[var(--primary)] hover:text-[var(--primary-foreground)] text-xs">血缘 ↗</button>
+</div>
+</div>
+${renderDistChart(f.st)}
+</div>`;
+}
+function renderTablePage(tKey) {
+const t = DATA.tables[tKey];
+t.key = tKey;
+const m = countMethods(t.fields);
+const distAllCount = t.fields.filter(f => !!f.st).length;
+const groups = [...new Set(t.fields.map(f => f.g))];
+const srcs = [...new Set(t.fields.flatMap(f => Object.keys(f.s)))];
+const q = state.search.trim().toLowerCase();
+const visibleFields = t.fields.filter(f => {
+if (state.viewMode === 'dist' && !f.st) return false;
+if (state.filterGroup && f.g !== state.filterGroup) return false;
+if (state.filterMethod === '0' && f.m !== 0) return false;
+if (state.filterMethod === '1' && f.m !== 1) return false;
+if (state.filterSource && !Object.prototype.hasOwnProperty.call(f.s, state.filterSource)) return false;
+if (state.filterDist === 'any' && !f.st) return false;
+if (['cat', 'num', 'date'].includes(state.filterDist) && (!f.st || f.st.k !== state.filterDist)) return false;
+if (q) {
+const hay = [f.f, f.l, f.g, f.c, f.mr, f.r, f.e, JSON.stringify(f.s)].join(' ').toLowerCase();
+if (!hay.includes(q)) return false;
+}
+return true;
+});
+if (state.highlightField && !state.openSet.has(state.highlightField)) {
+state.openSet.add(state.highlightField);
+} else if (visibleFields.length && state.openSet.size === 0 && !q) {
+state.openSet.add(visibleFields[0].f);
+}
+const visByGroup = groups.map(g => [g, visibleFields.filter(f => f.g === g)]).filter(([, arr]) => arr.length > 0);
+const allOpen = visibleFields.length > 0 && visibleFields.every(f => state.openSet.has(f.f));
+const isDistView = state.viewMode === 'dist';
+return `
+<section class="p-4 sm:p-5 rounded-xl border border-[var(--border)] bg-[var(--card)] space-y-2.5">
+<div class="flex flex-wrap items-center justify-between gap-2">
+<div>
+<div class="text-xs font-semibold text-[var(--primary)]">${esc(t.layer)}</div>
+<h1 class="text-xl font-bold mt-0.5">${esc(t.title)} <code class="text-sm font-mono font-normal text-[var(--muted-foreground)]">mxg.${esc(t.name)}</code></h1>
+</div>
+<div class="flex flex-wrap items-center gap-2 text-xs">
+<div class="inline-flex rounded-lg border border-[var(--border)] bg-[var(--content)] p-0.5">
+<button type="button" data-view-mode="lineage" class="px-2.5 py-1 rounded-md font-medium transition-colors ${!isDistView ? 'bg-[var(--primary)] text-[var(--primary-foreground)]' : 'text-[var(--muted-foreground)] hover:text-[var(--foreground)]'}">字段血缘 (${t.fields.length})</button>
+<button type="button" data-view-mode="dist" class="px-2.5 py-1 rounded-md font-medium transition-colors ${isDistView ? 'bg-[var(--primary)] text-[var(--primary-foreground)]' : 'text-[var(--muted-foreground)] hover:text-[var(--foreground)]'}">分布图览 (${distAllCount})</button>
+</div>
+<span class="font-mono px-2.5 py-1 rounded-md bg-[var(--content)] border border-[var(--card-border)]">${t.rows} 行</span>
+<span class="font-mono px-2.5 py-1 rounded-md bg-[var(--content)] border border-[var(--card-border)]">PK: ${esc(t.pk)}</span>
+</div>
+</div>
+<p class="text-xs text-[var(--muted-foreground)]">${esc(t.note)}</p>
+<details class="pt-1">
+<summary class="text-xs font-medium text-[var(--primary)] cursor-pointer select-none">展开本表直接上游依赖 (${srcs.length} 个来源 · 直接 ${m.direct} / 加工 ${m.derived})</summary>
+<div class="mt-3">${renderDirectUpstreamBox(tKey)}</div>
+</details>
+</section>
+<section class="p-3 rounded-xl border border-[var(--border)] bg-[var(--card)] flex flex-wrap items-center justify-between gap-2">
+<div class="flex flex-wrap items-center gap-2 flex-1 min-w-[220px]">
+<select id="f-group" class="rounded-lg border border-[var(--border)] bg-[var(--content)] px-2.5 py-1.5 text-xs">
+<option value="">全部分组 (${groups.length})</option>
+${groups.map(g => `<option value="${esc(g)}" ${state.filterGroup === g ? 'selected' : ''}>${esc(g)}</option>`).join('')}
+</select>
+<select id="f-dist" class="rounded-lg border border-[var(--border)] bg-[var(--content)] px-2.5 py-1.5 text-xs">
+<option value="">全部分布类型</option>
+${!isDistView ? `<option value="any" ${state.filterDist === 'any' ? 'selected' : ''}>仅看含分布图 (${distAllCount})</option>` : ''}
+<option value="cat" ${state.filterDist === 'cat' ? 'selected' : ''}>枚举分布</option>
+<option value="num" ${state.filterDist === 'num' ? 'selected' : ''}>数值分布</option>
+<option value="date" ${state.filterDist === 'date' ? 'selected' : ''}>日期分布</option>
+</select>
+<select id="f-method" class="rounded-lg border border-[var(--border)] bg-[var(--content)] px-2.5 py-1.5 text-xs">
+<option value="">全部加工方式</option>
+<option value="0" ${state.filterMethod === '0' ? 'selected' : ''}>直接取值</option>
+<option value="1" ${state.filterMethod === '1' ? 'selected' : ''}>二次加工</option>
+</select>
+<select id="f-source" class="rounded-lg border border-[var(--border)] bg-[var(--content)] px-2.5 py-1.5 text-xs max-w-[210px]">
+<option value="">全部上游表</option>
+${srcs.map(s => `<option value="${esc(s)}" ${state.filterSource === s ? 'selected' : ''}>${esc((DATA.sources[s]||[s])[0])} (${esc(s)})</option>`).join('')}
+</select>
+<input id="f-search" type="search" value="${esc(state.search)}" placeholder="筛选当前表字段、规则或源列..."
+class="flex-1 min-w-[160px] rounded-lg border border-[var(--border)] bg-[var(--content)] px-3 py-1.5 text-xs placeholder:text-[var(--placeholder)]" />
+</div>
+<div class="flex items-center gap-2 text-xs">
+<span class="font-mono text-[var(--muted-foreground)]">${visibleFields.length} / ${isDistView ? distAllCount : t.fields.length} 列</span>
+${!isDistView ? `<button id="toggle-all" type="button" class="px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--content)] hover:border-[var(--primary)]">${allOpen ? '全部收起' : '全部展开'}</button>` : ''}
+</div>
+</section>
+${isDistView
+? (visibleFields.length
+? `<section class="grid grid-cols-1 xl:grid-cols-2 gap-3">${visibleFields.map(f => renderDistGalleryCard(t, f)).join('')}</section>`
+: '<div class="p-8 text-center rounded-xl border border-[var(--border)] bg-[var(--card)] text-xs text-[var(--muted-foreground)]">没有匹配的统计字段，请调整筛选条件。</div>')
+: (visByGroup.length ? visByGroup.map(([g, arr]) => `
+<section class="space-y-2">
+<div class="flex items-center gap-2 px-1">
+<h2 class="text-sm font-bold">${esc(g)}</h2>
+<span class="px-2 py-0.5 rounded-full text-xs font-mono bg-[var(--card)] border border-[var(--card-border)] text-[var(--muted-foreground)]">${arr.length}</span>
+</div>
+<div class="space-y-2">${arr.map(f => renderFieldCard(t, f)).join('')}</div>
+</section>
+`).join('') : '<div class="p-8 text-center rounded-xl border border-[var(--border)] bg-[var(--card)] text-xs text-[var(--muted-foreground)]">没有匹配的字段，请调整筛选条件。</div>')}
+`;
+}
+function openTopology(tKey, fieldName) {
+const t = DATA.tables[tKey];
+const f = t.fields.find(x => x.f === fieldName);
+if (!f) return;
+el('topo-title').textContent = `${f.l} (${f.f})`;
+el('topo-sub').textContent = `mxg.${t.name} · ${f.t} · 建表.sql L${f.ln} (DDL L${f.dl})`;
+const nodes = {};
+const edges = [];
+const curId = `dws:${t.name}.${f.f}`;
+nodes[curId] = { id: curId, depth: 0, label: f.l, sub: `${t.title}.${f.f}`, isCurrent: true, click: [tKey, f.f] };
+function walkUp(dwsTName, fname, depth) {
+const info = FIELD_MAP[`${dwsTName}.${fname}`];
+if (!info) return;
+const parentId = `dws:${dwsTName}.${fname}`;
+for (const [srcTbl, cols] of Object.entries(info.field.s)) {
+const srcKey = DWS_BY_NAME[srcTbl];
+if (srcKey) {
+for (const col of cols) {
+const childInfo = FIELD_MAP[`${srcTbl}.${col}`];
+const nid = `dws:${srcTbl}.${col}`;
+if (!nodes[nid]) {
+nodes[nid] = {
+id: nid, depth: depth - 1,
+label: childInfo ? childInfo.field.l : col,
+sub: `${DATA.tables[srcKey].title}.${col}`,
+click: childInfo ? [srcKey, col] : null
+};
+} else {
+nodes[nid].depth = Math.min(nodes[nid].depth, depth - 1);
+}
+edges.push([nid, parentId]);
+if (childInfo && depth > -3) walkUp(srcTbl, col, depth - 1);
+}
+} else {
+const nid = `src:${srcTbl}@${depth-1}`;
+const meta = DATA.sources[srcTbl] || [srcTbl, 'dwd'];
+const prefix = srcTbl === '参数' ? '${bizdate}' : srcTbl;
+if (!nodes[nid]) {
+nodes[nid] = {
+id: nid, depth: depth - 1,
+label: meta[0],
+sub: `${prefix} (${cols.slice(0,3).join(', ')}${cols.length>3?', ...':''})`,
+isSource: true, layer: meta[1], cols: [...cols]
+};
+} else {
+const merged = [...new Set([...nodes[nid].cols, ...cols])];
+nodes[nid].cols = merged;
+nodes[nid].sub = `${prefix} (${merged.slice(0,3).join(', ')}${merged.length>3?', ...':''})`;
+}
+edges.push([nid, parentId]);
+}
+}
+}
+function walkDown(dwsTName, fname, depth) {
+const downs = DOWNSTREAM_MAP[`${dwsTName}.${fname}`] || [];
+const parentId = `dws:${dwsTName}.${fname}`;
+for (const d of downs) {
+const nid = `dws:${d.tName}.${d.field}`;
+if (!nodes[nid]) {
+nodes[nid] = {
+id: nid, depth: depth + 1,
+label: d.label,
+sub: `${d.tTitle}.${d.field}`,
+click: [d.tKey, d.field]
+};
+}
+edges.push([parentId, nid]);
+if (depth < 2) walkDown(d.tName, d.field, depth + 1);
+}
+}
+walkUp(t.name, f.f, 0);
+walkDown(t.name, f.f, 0);
+const depths = Object.values(nodes).map(n => n.depth);
+const minD = Math.min(...depths), maxD = Math.max(...depths);
+const colBuckets = {};
+for (const n of Object.values(nodes)) {
+const col = n.depth - minD;
+if (!colBuckets[col]) colBuckets[col] = [];
+colBuckets[col].push(n);
+}
+const numCols = maxD - minD + 1;
+const maxRows = Math.max(...Object.values(colBuckets).map(a => a.length));
+const nodeW = 240, nodeH = 54, colGap = 62, rowGap = 14, pad = 20;
+const svgW = Math.max(680, numCols * nodeW + (numCols - 1) * colGap + pad * 2);
+const svgH = Math.max(180, maxRows * nodeH + (maxRows - 1) * rowGap + pad * 2 + 26);
+for (let c = 0; c < numCols; c++) {
+const list = colBuckets[c] || [];
+const colH = list.length * nodeH + Math.max(0, list.length - 1) * rowGap;
+const startY = (svgH - 26 - colH) / 2 + 26;
+list.forEach((n, idx) => {
+n.x = pad + c * (nodeW + colGap);
+n.y = startY + idx * (nodeH + rowGap);
+});
+}
+const uniqueEdges = [];
+const seenEdge = new Set();
+for (const [u, v] of edges) {
+const ek = `${u}->${v}`;
+if (!seenEdge.has(ek)) { seenEdge.add(ek); uniqueEdges.push([u, v]); }
+}
+const colHeader = d => d === 0 - minD ? '当前选中字段' : (d < 0 - minD ? '上游血缘' : '下游衍生');
+el('topo-body').innerHTML = `
+<div class="rounded-lg border border-[var(--card-border)] bg-[var(--content)] p-3 overflow-x-auto">
+<svg viewBox="0 0 ${svgW} ${svgH}" class="min-w-[640px] w-full h-auto" role="img" aria-label="字段级多跳血缘拓扑">
+<defs>
+<marker id="topo-arr" viewBox="0 0 10 8" refX="8" refY="4" markerWidth="6" markerHeight="6" orient="auto">
+<path d="M0 0L10 4L0 8Z" fill="var(--primary)"/>
+</marker>
+</defs>
+${Array.from({length: numCols}, (_, c) => `<text x="${pad + c*(nodeW+colGap)}" y="18" font-size="12" font-weight="700" fill="var(--muted-foreground)">${colHeader(c)}</text>`).join('')}
+${uniqueEdges.map(([u, v]) => {
+const a = nodes[u], b = nodes[v];
+if (!a || !b) return '';
+const x1 = a.x + nodeW, y1 = a.y + nodeH / 2, x2 = b.x, y2 = b.y + nodeH / 2;
+const mx = (x1 + x2) / 2;
+return `<path d="M${x1} ${y1} C${mx} ${y1} ${mx} ${y2} ${x2} ${y2}" fill="none" stroke="var(--primary)" stroke-width="1.8" opacity="0.85" marker-end="url(#topo-arr)"/>`;
+}).join('')}
+${Object.values(nodes).map(n => {
+const stroke = n.isCurrent ? 'var(--primary)' : (n.isSource ? 'var(--border)' : 'var(--chart-2)');
+const fill = n.isCurrent ? 'var(--card)' : 'var(--background)';
+const clickable = !!n.click;
+return `<g ${clickable ? `class="cursor-pointer" data-topo-jump="${n.click[0]}|${esc(n.click[1])}"` : ''}>
+<rect x="${n.x}" y="${n.y}" width="${nodeW}" height="${nodeH}" rx="8" fill="${fill}" stroke="${stroke}" stroke-width="${n.isCurrent ? 2.5 : 1.3}"/>
+<text x="${n.x + 10}" y="${n.y + 21}" font-size="12" font-weight="700" fill="var(--foreground)">${esc(n.label.slice(0, 18))}</text>
+<text x="${n.x + 10}" y="${n.y + 40}" font-size="12" font-family="monospace" fill="var(--muted-foreground)">${esc(n.sub.slice(0, 29))}${n.sub.length > 29 ? '…' : ''}</text>
+</g>`;
+}).join('')}
+</svg>
+</div>
+<div class="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+<div class="p-3 rounded-lg border border-[var(--card-border)] bg-[var(--content)] space-y-1">
+<div class="font-semibold text-[var(--foreground)]">计算口径与规则</div>
+<p class="text-[var(--muted-foreground)] leading-relaxed">${esc(f.r)}</p>
+</div>
+<div class="p-3 rounded-lg border border-[var(--card-border)] bg-[var(--content)] space-y-1">
+<div class="font-semibold text-[var(--foreground)]">SQL 实现片段 (建表.sql L${f.ln})</div>
+<code class="block font-mono text-[var(--foreground)] break-all">${esc(f.e)}</code>
+</div>
+</div>
+${f.st ? renderDistChart(f.st) : ''}
+`;
+el('topo-dialog').showModal();
+}
+function render() {
+const activeId = document.activeElement ? document.activeElement.id : '';
+const selStart = activeId === 'f-search' ? document.activeElement.selectionStart : null;
+const selEnd = activeId === 'f-search' ? document.activeElement.selectionEnd : null;
+renderNav();
+el('app').innerHTML = state.page === 'overview' ? renderOverview() : renderTablePage(state.page);
+if (state.page === 'overview') {
+const sel = el('overview-up-select');
+if (sel) sel.onchange = e => {
+state.upTable = e.target.value;
+el('overview-up-box').innerHTML = renderDirectUpstreamBox(state.upTable);
+};
+} else {
+el('f-group').onchange = e => { state.filterGroup = e.target.value; render(); };
+if (el('f-dist')) el('f-dist').onchange = e => { state.filterDist = e.target.value; render(); };
+el('f-method').onchange = e => { state.filterMethod = e.target.value; render(); };
+el('f-source').onchange = e => { state.filterSource = e.target.value; render(); };
+el('f-search').oninput = e => { state.search = e.target.value; render(); };
+if (activeId === 'f-search' && el('f-search')) {
+el('f-search').focus();
+if (selStart !== null) el('f-search').setSelectionRange(selStart, selEnd);
+}
+if (el('toggle-all')) {
+el('toggle-all').onclick = () => {
+const cards = Array.from(document.querySelectorAll('.field-card'));
+const openAll = cards.some(c => !c.open);
+state.openSet = openAll ? new Set(cards.map(c => c.dataset.fname)) : new Set();
+render();
+};
+}
+document.querySelectorAll('.field-card').forEach(d => {
+d.addEventListener('toggle', () => {
+if (d.open) state.openSet.add(d.dataset.fname);
+else state.openSet.delete(d.dataset.fname);
+});
+});
+if (state.highlightField && state.viewMode === 'lineage') {
+const target = document.querySelector(`.field-card[data-fname="${CSS.escape(state.highlightField)}"]`);
+if (target) {
+requestAnimationFrame(() => target.scrollIntoView({ behavior: 'smooth', block: 'center' }));
+}
+}
+}
+}
+el('go-overview').onclick = () => navigate('overview');
+el('topo-close').onclick = () => el('topo-dialog').close();
+el('topo-dialog').addEventListener('click', e => {
+if (e.target === el('topo-dialog')) el('topo-dialog').close();
+});
+document.addEventListener('click', e => {
+const navBtn = e.target.closest('[data-nav]');
+if (navBtn) { navigate(navBtn.dataset.nav); return; }
+const navDistBtn = e.target.closest('[data-nav-dist]');
+if (navDistBtn) { navigate(navDistBtn.dataset.navDist, null, '', 'dist'); return; }
+const vmBtn = e.target.closest('[data-view-mode]');
+if (vmBtn) {
+state.viewMode = vmBtn.dataset.viewMode;
+if (state.viewMode === 'dist' && state.filterDist === 'any') state.filterDist = '';
+render();
+return;
+}
+const dwsNode = e.target.closest('[data-dws-node]');
+if (dwsNode) { navigate(dwsNode.dataset.dwsNode); return; }
+const baseNode = e.target.closest('[data-base-node]');
+if (baseNode) {
+const id = baseNode.dataset.baseNode;
+state.selectedBaseSrc = state.selectedBaseSrc === id ? null : id;
+render();
+return;
+}
+if (e.target.id === 'clear-base-src') { state.selectedBaseSrc = null; render(); return; }
+const jumpSrc = e.target.closest('[data-jump-src]');
+if (jumpSrc) {
+const [dk, src] = jumpSrc.dataset.jumpSrc.split('|');
+navigate(dk, null, src);
+return;
+}
+const upFilter = e.target.closest('[data-filter-from-up]');
+if (upFilter) {
+const [dk, src] = upFilter.dataset.filterFromUp.split('|');
+navigate(dk, null, src);
+return;
+}
+const jumpField = e.target.closest('[data-jump-field]');
+if (jumpField) {
+const [dk, fname] = jumpField.dataset.jumpField.split('|');
+navigate(dk, fname);
+return;
+}
+const topoBtn = e.target.closest('[data-topo]');
+if (topoBtn) {
+e.preventDefault();
+e.stopPropagation();
+const [dk, fname] = topoBtn.dataset.topo.split('|');
+openTopology(dk, fname);
+return;
+}
+const topoJump = e.target.closest('[data-topo-jump]');
+if (topoJump) {
+const [dk, fname] = topoJump.dataset.topoJump.split('|');
+el('topo-dialog').close();
+navigate(dk, fname);
+return;
+}
+const gHit = e.target.closest('[data-global-hit]');
+if (gHit) {
+const [dk, fname] = gHit.dataset.globalHit.split('|');
+el('global-dropdown').hidden = true;
+el('global-search').value = '';
+navigate(dk, fname);
+return;
+}
+if (!e.target.closest('#global-search') && !e.target.closest('#global-dropdown')) {
+el('global-dropdown').hidden = true;
+}
+});
+document.addEventListener('mouseover', e => {
+const bar = e.target.closest('[data-dist-bar]');
+if (bar) {
+const box = bar.closest('[data-dist-box]');
+const ro = box && box.querySelector('[data-dist-readout]');
+if (ro) {
+const [lbl, cntS, nnS, totS] = bar.dataset.distBar.split('|');
+const cnt = Number(cntS), nn = Number(nnS), tot = Number(totS);
+const pctNn = nn ? (cnt * 100 / nn).toFixed(1) : '0.0';
+const pctTot = tot ? (cnt * 100 / tot).toFixed(1) : '0.0';
+ro.textContent = `${lbl}：${cnt.toLocaleString()} 行 (占非空 ${pctNn}%${nn !== tot ? ` / 全表 ${pctTot}%` : ''})`;
+}
+}
+if (state.page !== 'overview') return;
+const inSvg = e.target.closest('#global-svg-wrap');
+if (!inSvg) {
+if (state.hoverNode) {
+state.hoverNode = null;
+const wrap = el('global-svg-wrap');
+if (wrap) wrap.innerHTML = renderGlobalLineageSvg();
+}
+return;
+}
+const g = e.target.closest('[data-dws-node], [data-base-node]');
+const next = g ? (g.dataset.dwsNode || g.dataset.baseNode) : null;
+if (next !== state.hoverNode) {
+state.hoverNode = next;
+const wrap = el('global-svg-wrap');
+if (wrap) wrap.innerHTML = renderGlobalLineageSvg();
+}
+});
+document.addEventListener('mouseout', e => {
+const bar = e.target.closest('[data-dist-bar]');
+if (!bar) return;
+const rel = e.relatedTarget && e.relatedTarget.closest ? e.relatedTarget.closest('[data-dist-bar]') : null;
+if (rel === bar) return;
+const box = bar.closest('[data-dist-box]');
+if (box && (!rel || rel.closest('[data-dist-box]') !== box)) {
+const ro = box.querySelector('[data-dist-readout]');
+if (ro) ro.textContent = box.dataset.distDefault || '';
+}
+});
+el('global-search').addEventListener('input', e => {
+const q = e.target.value.trim().toLowerCase();
+const dd = el('global-dropdown');
+if (!q) { dd.hidden = true; dd.innerHTML = ''; return; }
+const hits = [];
+for (const k of TBL_KEYS) {
+const t = DATA.tables[k];
+for (const f of t.fields) {
+const hay = [f.f, f.l, f.g, f.mr, f.r, JSON.stringify(f.s)].join(' ').toLowerCase();
+if (hay.includes(q)) hits.push({ k, tTitle: t.title, f });
+if (hits.length >= 25) break;
+}
+if (hits.length >= 25) break;
+}
+dd.innerHTML = hits.length
+? hits.map(h => `<button type="button" data-global-hit="${h.k}|${esc(h.f.f)}" class="w-full text-left px-3 py-2 hover:bg-[var(--content)] flex items-center justify-between gap-2">
+<div class="min-w-0">
+<div class="text-xs font-semibold truncate">${esc(h.f.l)} <code class="font-mono font-normal text-[var(--muted-foreground)]">${esc(h.f.f)}</code></div>
+<div class="text-xs text-[var(--muted-foreground)] truncate">${esc(h.f.mr)}</div>
+</div>
+<span class="px-1.5 py-0.5 rounded text-xs bg-[var(--content)] border border-[var(--card-border)] shrink-0">${esc(h.tTitle)}</span>
+</button>`).join('')
+: '<div class="px-3 py-3 text-xs text-[var(--muted-foreground)]">未找到匹配字段</div>';
+dd.hidden = false;
+});
+document.addEventListener('keydown', e => {
+if (e.key === '/' && document.activeElement.tagName !== 'INPUT') {
+e.preventDefault();
+el('global-search').focus();
+}
+});
+window.addEventListener('hashchange', () => { (function(){
+const btn = el('theme-toggle');
+if (!btn) return;
+const isDark = () => {
+  const cur = document.documentElement.getAttribute('data-theme');
+  if (cur === 'dark') return true;
+  if (cur === 'light') return false;
+  return window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+};
+const syncLabel = () => { btn.textContent = isDark() ? '浅色模式' : '深色模式'; };
+btn.onclick = () => {
+  const next = isDark() ? 'light' : 'dark';
+  document.documentElement.setAttribute('data-theme', next);
+  try { localStorage.setItem('mxg-theme', next); } catch (e) {}
+  syncLabel();
+};
+syncLabel();
+})();
+parseHash(); render(); });
+parseHash();
+render();
+</script>
+</body>
+</html>

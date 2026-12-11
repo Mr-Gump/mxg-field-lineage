@@ -1,2 +1,6 @@
-# mxg-field-lineage
-Interactive table &amp; field-level lineage and variable distribution atlas for mxg Mexico offline DWS tables
+# mxg 墨西哥线下数仓 · 表与字段级血缘图谱
+
+交互式数仓血缘与变量分布图谱（现网观测日 `dt=2026-12-09`）：
+
+- **在线访问**：https://Mr-Gump.github.io/mxg-field-lineage/
+- **覆盖范围**：5 张 DWS 核心宽表、202 个字段口径、14 张 ODS/DIM/DWD 底表、2 条带 `FAILIF` 守卫的 DWS 装载链路，以及 169 个统计字段的枚举/数值/日期交互式分布柱状图。
